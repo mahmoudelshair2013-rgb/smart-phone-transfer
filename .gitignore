@@ -1,0 +1,38 @@
+# Generated Windows and Android build files
+**/bin/
+**/obj/
+**/TestResults/
+/artifacts/
+/vendor/
+/native-build-*/
+/native-rebuild/
+/portable-build/
+/src/FamilySafeTransfer.Adb/Native/safe-commit-*.bin
+/.vs/
+/.tools/
+/.codex/
+/.agents/
+/.aws/
+
+# Keep local reports, state, packages and keys out of source control
+*.exe
+*.dll
+*.pdb
+*.zip
+*.report.json
+*.sqlite*
+*.db*
+*.log
+*.trx
+*.pfx
+*.p12
+*.pem
+*.key
+.android/
+adbkey
+adbkey.pub
+*.user
+*.suo
+
+# This exact reviewed notice is text, not a SQLite database.
+!/build/notice-texts/Microsoft.Data.Sqlite-License.txt

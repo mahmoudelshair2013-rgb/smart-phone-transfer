@@ -1,0 +1,167 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RootNamespace>FamilySafeTransfer.Desktop</RootNamespace>
+    <Product>Smart phone transfer</Product>
+    <Description>Local USB copying between Android and Windows with SHA-256 verification.</Description>
+    <AssemblyTitle>Smart phone transfer</AssemblyTitle>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\SmartPhoneTransfer.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWinUI>true</UseWinUI>
+    <WinUISDKReferences>false</WinUISDKReferences>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishSingleFile>false</PublishSingleFile>
+    <!-- A custom BaseOutputPath must not make sibling builds into WinUI content. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PortableSingleFile)' == 'true'">
+    <AssemblyName>SmartPhoneTransfer_2027_Portable</AssemblyName>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(FstG2LiveRecoveryLab)' == 'true'">
+    <AssemblyName>SmartPhoneTransfer.G2LiveRecoveryLab</AssemblyName>
+    <DefineConstants>$(DefineConstants);FST_G2_LIVE_RECOVERY_LAB</DefineConstants>
+    <IntermediateOutputPath>obj\G2LiveRecoveryLab\$(Configuration)\$(TargetFramework)\$(RuntimeIdentifier)\</IntermediateOutputPath>
+  </PropertyGroup>
+
+  <Target Name="RefuseDistributionOfG2LiveLab" BeforeTargets="PrepareForBuild;Publish"
+          Condition="'$(FstG2LiveRecoveryLab)' == 'true'">
+    <Error Condition="'$(PortableSingleFile)' == 'true' Or '$(PublishSingleFile)' == 'true'"
+           Text="The isolated G2 fixture build is not a release artifact." />
+  </Target>
+  <Target Name="RefuseG2LiveLabPublish" BeforeTargets="Publish" Condition="'$(FstG2LiveRecoveryLab)' == 'true'">
+    <Error Text="The isolated G2 fixture build may not be published." />
+  </Target>
+
+  <PropertyGroup Condition="'$(FstG3ReportLab)' == 'true'">
+    <AssemblyName>SmartPhoneTransfer.G3ReportLab</AssemblyName>
+    <DefineConstants>$(DefineConstants);FST_G3_REPORT_LAB</DefineConstants>
+    <IntermediateOutputPath>obj\G3ReportLab\$(Configuration)\$(TargetFramework)\$(RuntimeIdentifier)\</IntermediateOutputPath>
+  </PropertyGroup>
+  <Target Name="RefuseDistributionOfG3ReportLab" BeforeTargets="PrepareForBuild;Publish" Condition="'$(FstG3ReportLab)' == 'true'">
+    <Error Condition="'$(PortableSingleFile)' == 'true' Or '$(PublishSingleFile)' == 'true' Or '$(FstG2LiveRecoveryLab)' == 'true'"
+           Text="The G3 synthetic-only build must be isolated from the portable and USB fixtures." />
+  </Target>
+  <Target Name="RefuseG3ReportLabPublish" BeforeTargets="Publish" Condition="'$(FstG3ReportLab)' == 'true'">
+    <Error Text="The G3 synthetic-only build may not be published." />
+  </Target>
+
+  <Target Name="RefuseG4JournalProbeInDesktop" BeforeTargets="PrepareForBuild;PrepareForPublish;Publish"
+          Condition="'$(FstG4JournalLab)' == 'true' And '$(FstFastCopyUiLab)' != 'true' And '$(FstFastCopyMainWindowLab)' != 'true'">
+    <Error Text="The G4 journal profiler must not be built into the desktop application." />
+  </Target>
+  <PropertyGroup Condition="'$(FstFastCopyUiLab)' == 'true'">
+    <AssemblyName>SmartPhoneTransfer.FastCopyUiLab</AssemblyName>
+    <DefineConstants>$(DefineConstants);FST_FAST_COPY_UI_LAB</DefineConstants>
+  </PropertyGroup>
+  <Target Name="RequireIsolatedFastCopyUiBuild" BeforeTargets="PrepareForBuild" Condition="'$(FstFastCopyUiLab)' == 'true'">
+    <Error Condition="'$(FstG4JournalLab)' != 'true' Or '$(PortableSingleFile)' == 'true' Or '$(PublishSingleFile)' == 'true' Or '$(FstG2LiveRecoveryLab)' == 'true' Or '$(FstG3ReportLab)' == 'true' Or '$(FstFastCopyMainWindowLab)' == 'true'"
+           Text="The Fast Copy UI requires its exact synthetic-only build, separate from portable and other labs." />
+  </Target>
+  <PropertyGroup Condition="'$(FstFastCopyMainWindowLab)' == 'true'">
+    <AssemblyName>SmartPhoneTransfer.FastCopyMainWindowLab</AssemblyName>
+    <DefineConstants>$(DefineConstants);FST_FAST_COPY_MAIN_WINDOW_LAB</DefineConstants>
+  </PropertyGroup>
+  <Target Name="RequireIsolatedFastMainWindowBuild" BeforeTargets="PrepareForBuild" Condition="'$(FstFastCopyMainWindowLab)' == 'true'">
+    <Error Condition="'$(FstG4JournalLab)' != 'true' Or '$(PortableSingleFile)' == 'true' Or '$(PublishSingleFile)' == 'true' Or '$(FstG2LiveRecoveryLab)' == 'true' Or '$(FstG3ReportLab)' == 'true' Or '$(FstFastCopyUiLab)' == 'true'"
+           Text="The MainWindow Fast Copy lab cannot be combined with portable, ordinary or other lab builds." />
+  </Target>
+  <Target Name="RefuseFastMainWindowDistribution" BeforeTargets="PrepareForPublish;Publish;Pack" Condition="'$(FstFastCopyMainWindowLab)' == 'true'">
+    <Error Text="The MainWindow Fast Copy lab cannot be published or packed." />
+  </Target>
+  <Target Name="RefuseFastCopyUiDistribution" BeforeTargets="PrepareForPublish;Publish;Pack" Condition="'$(FstFastCopyUiLab)' == 'true'">
+    <Error Text="The synthetic Fast Copy UI lab cannot be published or packed." />
+  </Target>
+
+  <ItemGroup>
+    <Manifest Include="$(ApplicationManifest)" />
+    <Content Include="Assets\SmartPhoneTransfer.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\SmartPhoneTransfer.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FamilySafeTransfer.Adb\FamilySafeTransfer.Adb.csproj" />
+    <ProjectReference Include="..\FamilySafeTransfer.Application\FamilySafeTransfer.Application.csproj" />
+    <ProjectReference Include="..\FamilySafeTransfer.Domain\FamilySafeTransfer.Domain.csproj" />
+    <ProjectReference Include="..\FamilySafeTransfer.Storage\FamilySafeTransfer.Storage.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(FstFastCopyUiLab)' != 'true'">
+    <FstApprovedAdbFile Include="..\..\vendor\android-platform-tools\37.0.1\windows-x64\adb.exe;
+                                 ..\..\vendor\android-platform-tools\37.0.1\windows-x64\AdbWinApi.dll;
+                                 ..\..\vendor\android-platform-tools\37.0.1\windows-x64\AdbWinUsbApi.dll;
+                                 ..\..\vendor\android-platform-tools\37.0.1\windows-x64\NOTICE.txt;
+                                 ..\..\vendor\android-platform-tools\37.0.1\windows-x64\source.properties;
+                                 ..\..\vendor\android-platform-tools\37.0.1\windows-x64\PROVENANCE.json" />
+    <Content Include="@(FstApprovedAdbFile)">
+      <Link>tools\adb\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+  <Target Name="RequireApprovedAdbPackageInputs" BeforeTargets="PrepareForBuild;PrepareForPublish" Condition="'$(FstFastCopyUiLab)' != 'true'">
+    <Error Condition="!Exists('%(FstApprovedAdbFile.Identity)')" Text="A pinned ADB packaging input is missing: %(FstApprovedAdbFile.Filename)%(FstApprovedAdbFile.Extension)." />
+  </Target>
+  <!-- This opt-in build includes the reviewed notice subset. It is not release approval. -->
+  <ItemGroup Condition="'$(FstIncludeReviewedPortableNotices)' == 'true'">
+    <FstPortableNotice Include="..\..\vendor\portable-notices-win-x64-v2\DotNet-License.txt"
+                       ExpectedSha256="D7A68596AB69B06F51CA278A6545148E4269A9381C26D597C13DF5D88E08CF5B" />
+    <FstPortableNotice Include="..\..\vendor\portable-notices-win-x64-v2\DotNet-Notices.txt"
+                       ExpectedSha256="6D15E10A101C6BFFF2AB4429ED061BF76C456FC4B23AD6B03E0D0F8377148A21" />
+    <FstPortableNotice Include="..\..\vendor\portable-notices-win-x64-v2\WebView2-Sdk-License.txt"
+                       ExpectedSha256="0AF8F1B807512AAE39C2AC1AA4D0CAE65CABECB6FD554B8439A5162A0D6ECA55" />
+    <FstPortableNotice Include="..\..\vendor\portable-notices-win-x64-v2\WebView2-Sdk-Notices.txt"
+                       ExpectedSha256="106423785C5B7EBA0A8E61D1837F2132E9C828E20AD530F565D981C1DF60DD90" />
+    <FstPortableNotice Include="..\..\vendor\portable-notices-win-x64-v2\WindowsAppSdk-License.txt"
+                       ExpectedSha256="5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501" />
+    <FstPortableNotice Include="..\..\vendor\portable-notices-win-x64-v2\WindowsAppSdk-Runtime-Notices.txt"
+                       ExpectedSha256="572B43D41DEA717DAE7DC5DE69ACB20A74DF025E8F5A3C0AA6F7BCA02615E23C" />
+    <FstPortableNotice Include="..\..\vendor\portable-notices-win-x64-v2\WindowsAppSdk-WinUI-Notices.txt"
+                       ExpectedSha256="E25393C0D340A1821827B093FA4DBBFCCCD8FEB7BF769E7FA773E3955CD5314B" />
+    <FstPortableNotice Include="..\..\vendor\portable-notices-win-x64-v2\Microsoft.Data.Sqlite-License.txt"
+                       ExpectedSha256="CFC21F5E8BD655AE997EEC916138B707B1D290B83272C02A95C9F821B8C87310" />
+    <FstPortableNotice Include="..\..\vendor\portable-notices-win-x64-v2\SQLite-Attribution.txt"
+                       ExpectedSha256="40A8C3B69D69817E52E14ACF9759527991DD9FB7ABE3245EA0C365E26F5E7295" />
+    <FstPortableNotice Include="..\..\vendor\portable-notices-win-x64-v2\SQLitePCLRaw-Applicable-Notice.txt"
+                       ExpectedSha256="942340AC4026E754129EDBDDC46D37FDFAF778A1F00D98233C50504AD885665B" />
+    <FstPortableNotice Include="..\..\vendor\portable-notices-win-x64-v2\SQLitePCLRaw-License.txt"
+                       ExpectedSha256="CFC7749B96F63BD31C3C42B5C471BF756814053E847C10F3EB003417BC523D30" />
+    <!-- These texts are copied into the bundle, not indexed as application UI resources. -->
+    <None Include="@(FstPortableNotice)">
+      <Link>licenses\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+  <Target Name="VerifyReviewedPortableNotices" BeforeTargets="PrepareForBuild;PrepareForPublish"
+          Condition="'$(FstIncludeReviewedPortableNotices)' == 'true'">
+    <Error Condition="'$(PortableSingleFile)' != 'true'" Text="The reviewed notice subset is for the portable build only." />
+    <GetFileHash Files="@(FstPortableNotice)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_FstPortableNoticeHashed" />
+    </GetFileHash>
+    <Error Condition="'%(_FstPortableNoticeHashed.FileHash)' != '%(_FstPortableNoticeHashed.ExpectedSha256)'"
+           Text="Reviewed portable notice %(_FstPortableNoticeHashed.Filename)%(_FstPortableNoticeHashed.Extension) did not match its pinned SHA-256." />
+  </Target>
+</Project>

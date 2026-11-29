@@ -1,0 +1,6 @@
+<Project>
+  <!--
+    Repository isolation is enforced by FamilySafeTransfer.Architecture.Tests.
+    The build deliberately invokes no shell with an execution-policy override.
+  -->
+</Project>

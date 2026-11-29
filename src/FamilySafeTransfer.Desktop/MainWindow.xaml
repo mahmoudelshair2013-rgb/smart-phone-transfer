@@ -1,0 +1,338 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window x:Class="FamilySafeTransfer.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Smart phone transfer">
+    <Grid x:Name="RootGrid" FlowDirection="RightToLeft" Loaded="OnRootLoaded" SizeChanged="OnRootSizeChanged" Background="Transparent">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid x:Name="AppTitleBar" Height="48" FlowDirection="LeftToRight" Loaded="OnTitleBarLoaded" SizeChanged="OnTitleBarSizeChanged">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="TitleBarLeftInsetColumn" Width="0" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="TitleBarRightInsetColumn" Width="150" />
+            </Grid.ColumnDefinitions>
+            <Grid x:Name="BrandIdentity" Grid.Column="1" Margin="16,0,12,0" ColumnSpacing="10" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Image x:Name="BrandIcon" Source="Assets/SmartPhoneTransfer.png" Width="24" Height="24"
+                       AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock x:Name="BrandTitle" Grid.Column="1" Text="Smart phone transfer" FontSize="14" FontWeight="SemiBold"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextReadingOrder="DetectFromContent" />
+            </Grid>
+        </Grid>
+        <Grid x:Name="ConnectionStrip" Grid.Row="1" Padding="20,4,20,12" ColumnSpacing="12" RowSpacing="6">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition x:Name="DeviceDetailRow" Height="0" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <FontIcon Glyph="" FontSize="22" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+            <Grid Grid.Column="1" ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon x:Name="ConnectionStatusIcon" Style="{StaticResource ConnectionWaitingIconStyle}" FontSize="16" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind Label('حالة اتصال USB', 'USB connection status')}" />
+                <StackPanel x:Name="DeviceSummaryStack" Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock x:Name="DeviceSummaryTitle" Text="{x:Bind Label('جارٍ اكتشاف هواتف USB…', 'Looking for USB phones…')}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="DeviceSummarySubtitle" Text="{x:Bind Label('وصّل الهاتف وافتحه ووافق على تصحيح USB.', 'Connect and unlock the phone, then allow USB debugging.')}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="WrapWholeWords" />
+                </StackPanel>
+            </Grid>
+            <Grid x:Name="ConnectionActions" Grid.Column="2" ColumnSpacing="8" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="DeviceSelector" MinWidth="200" MaxWidth="320" MinHeight="34" VerticalAlignment="Stretch"
+                          PlaceholderText="{x:Bind Label('اختيار هاتف USB', 'Select a USB phone')}" DisplayMemberPath="Label"
+                          SelectionChanged="OnDeviceSelectionChanged" AutomationProperties.Name="{x:Bind Label('الهواتف المتصلة عبر USB', 'Connected USB phones')}" />
+                <Button x:Name="LanguageToggleButton" Grid.Column="1" MinHeight="34" VerticalAlignment="Stretch"
+                        Click="OnLanguageToggleClicked" AutomationProperties.Name="{x:Bind LanguageAction}"
+                        ToolTipService.ToolTip="{x:Bind LanguageAction}">
+                    <StackPanel Orientation="Horizontal" Spacing="6" FlowDirection="LeftToRight">
+                        <FontIcon Glyph="&#xE774;" FontSize="15" />
+                        <TextBlock Text="{x:Bind LanguageShortcut}" FontWeight="SemiBold" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Grid>
+        <Grid x:Name="WorkspaceGrid" Grid.Row="2" Margin="20,0,20,12" RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid x:Name="PaneTabs" Visibility="Collapsed" ColumnSpacing="8" FlowDirection="LeftToRight">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ToggleButton x:Name="WindowsPaneTab" Content="{x:Bind Label('الكمبيوتر', 'Computer')}" IsChecked="True" Click="OnWindowsPaneTabClicked" HorizontalAlignment="Stretch" />
+                <ToggleButton x:Name="AndroidPaneTab" Grid.Column="1" Content="{x:Bind Label('هاتف Android', 'Android phone')}" Click="OnAndroidPaneTabClicked" HorizontalAlignment="Stretch" />
+            </Grid>
+            <Grid x:Name="EndpointsGrid" Grid.Row="1" ColumnSpacing="12" FlowDirection="LeftToRight">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="AndroidPaneColumn" Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="WindowsCard" Grid.Column="0" Style="{StaticResource PanelBorderStyle}" FlowDirection="RightToLeft">
+                    <Grid x:Name="WindowsCardContent" Padding="14" RowSpacing="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Glyph="" FontSize="22" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{x:Bind Label('هذا الكمبيوتر', 'This PC')}" Style="{ThemeResource SubtitleTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Button x:Name="ChooseWindowsFolderButton" Grid.Column="2" Click="OnChooseFolderClicked" AutomationProperties.Name="{x:Bind Label('استعراض مجلدات هذا الكمبيوتر', 'Browse this PC')}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="" FontSize="14" />
+                                    <TextBlock Text="{x:Bind Label('استعراض', 'Browse')}" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <Grid Grid.Row="1" ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="WindowsUpButton" Click="OnWindowsUpClicked" IsEnabled="False" ToolTipService.ToolTip="{x:Bind Label('المجلد الأعلى', 'Up one folder')}" AutomationProperties.Name="{x:Bind Label('المجلد الأعلى في هذا الكمبيوتر', 'Parent folder on this PC')}">
+                                <FontIcon Glyph="" FontSize="14" />
+                            </Button>
+                            <TextBox x:Name="WindowsDestinationTextBox" Grid.Column="1" IsReadOnly="True" FlowDirection="LeftToRight" TextReadingOrder="UseFlowDirection" PlaceholderText="{x:Bind Label('اختر مجلد المصدر أو الوجهة', 'Choose a source or destination folder')}" AutomationProperties.Name="{x:Bind Label('مسار هذا الكمبيوتر', 'Path on this PC')}" />
+                            <Button x:Name="WindowsDirectoryRefreshButton" Grid.Column="2" Click="OnWindowsDirectoryRefreshClicked" IsEnabled="False" ToolTipService.ToolTip="{x:Bind Label('تحديث', 'Refresh')}" AutomationProperties.Name="{x:Bind Label('تحديث مجلد هذا الكمبيوتر', 'Refresh folder on this PC')}">
+                                <FontIcon Glyph="" FontSize="14" />
+                            </Button>
+                        </Grid>
+                        <Grid x:Name="WindowsSearchRow" Grid.Row="2" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="WindowsSearchBox" PlaceholderText="{x:Bind Label('بحث في هذا المجلد', 'Search this folder')}" TextChanged="OnWindowsSearchChanged" AutomationProperties.Name="{x:Bind Label('البحث في هذا الكمبيوتر', 'Search this PC')}" />
+                        </Grid>
+                        <Border Grid.Row="3" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                            <Grid>
+                                <ListView x:Name="WindowsEntriesList" SelectionMode="Extended" IsMultiSelectCheckBoxEnabled="True" SelectionChanged="OnWindowsSelectionChanged" DoubleTapped="OnWindowsEntryDoubleTapped" KeyDown="OnWindowsListKeyDown" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{x:Bind Label('ملفات ومجلدات هذا الكمبيوتر', 'Files and folders on this PC')}">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Padding="4,6" ColumnSpacing="10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <FontIcon Glyph="{Binding Glyph}" FontSize="19" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" FlowDirection="LeftToRight" TextReadingOrder="UseFlowDirection" TextAlignment="{Binding NameAlignment}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Name}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Text="{Binding TypeLabel}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                                <StackPanel x:Name="WindowsEmptyState" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" IsHitTestVisible="False">
+                                    <FontIcon Glyph="" FontSize="30" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock x:Name="WindowsEmptyTitle" Text="{x:Bind Label('اختر مجلدًا لبدء التصفح', 'Choose a folder to browse')}" TextWrapping="WrapWholeWords" TextAlignment="Center" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="WindowsEmptyDetail" Text="{x:Bind Label('تحديد متعدد باستخدام Ctrl أو Shift.', 'Use Ctrl or Shift to select multiple items.')}" TextWrapping="WrapWholeWords" TextAlignment="Center" FontSize="12" />
+                                    <ProgressRing x:Name="WindowsBrowseProgress" IsActive="False" Width="24" Height="24" Visibility="Collapsed" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Grid Grid.Row="4" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="WindowsSelectionSummary" Text="{x:Bind Label('لا توجد عناصر محددة', 'No items selected')}" VerticalAlignment="Center"
+                                       FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                <Button x:Name="WindowsSelectAllButton" Click="OnSelectAllWindowsClicked" Padding="6,2" Content="{x:Bind Label('تحديد الكل', 'Select all')}"
+                                        ToolTipService.ToolTip="{x:Bind Label('تحديد الكل — Ctrl+A', 'Select all — Ctrl+A')}" />
+                                <Button x:Name="WindowsClearSelectionButton" Click="OnClearWindowsSelectionClicked" Padding="6,2" Content="{x:Bind Label('إلغاء التحديد', 'Clear selection')}" />
+                            </StackPanel>
+                        </Grid>
+                        <Button x:Name="UploadButton" Grid.Row="5" Style="{StaticResource AccentButtonStyle}" IsEnabled="False" HorizontalAlignment="Stretch" Click="OnUploadClicked">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="" FontSize="14" />
+                                <TextBlock Text="{x:Bind Label('مراجعة النسخ إلى الهاتف', 'Review copy to phone')}" TextWrapping="WrapWholeWords" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </Border>
+                <Border x:Name="AndroidCard" Grid.Column="1" Style="{StaticResource PanelBorderStyle}" FlowDirection="RightToLeft">
+                    <Grid x:Name="AndroidCardContent" Padding="14" RowSpacing="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Glyph="" FontSize="22" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{x:Bind Label('هاتف Android', 'Android phone')}" Style="{ThemeResource SubtitleTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Button x:Name="ChooseAndroidFolderButton" Grid.Column="2" Click="OnBrowseAndroidClicked" AutomationProperties.Name="{x:Bind Label('استعراض مجلدات هاتف Android', 'Browse Android folders')}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="" FontSize="14" />
+                                    <TextBlock Text="{x:Bind Label('استعراض', 'Browse')}" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <Grid Grid.Row="1" ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="AndroidUpButton" Click="OnAndroidUpClicked" IsEnabled="False" ToolTipService.ToolTip="{x:Bind Label('المجلد الأعلى', 'Up one folder')}" AutomationProperties.Name="{x:Bind Label('المجلد الأعلى في هاتف Android', 'Parent folder on Android')}">
+                                <FontIcon Glyph="" FontSize="14" />
+                            </Button>
+                            <TextBox x:Name="AndroidPathTextBox" Grid.Column="1" IsReadOnly="True" FlowDirection="LeftToRight" TextReadingOrder="UseFlowDirection" PlaceholderText="{x:Bind Label('اختر مجلد المصدر أو الوجهة', 'Choose a source or destination folder')}" AutomationProperties.Name="{x:Bind Label('مسار هاتف Android', 'Android folder path')}" />
+                            <Button x:Name="AndroidDirectoryRefreshButton" Grid.Column="2" Click="OnAndroidDirectoryRefreshClicked" IsEnabled="False" ToolTipService.ToolTip="{x:Bind Label('تحديث', 'Refresh')}" AutomationProperties.Name="{x:Bind Label('تحديث مجلد هاتف Android', 'Refresh Android folder')}">
+                                <FontIcon Glyph="" FontSize="14" />
+                            </Button>
+                        </Grid>
+                        <Grid x:Name="AndroidSearchRow" Grid.Row="2" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="AndroidSearchBox" PlaceholderText="{x:Bind Label('بحث في هذا المجلد', 'Search this folder')}" TextChanged="OnAndroidSearchChanged" AutomationProperties.Name="{x:Bind Label('البحث في هاتف Android', 'Search Android folders')}" />
+                        </Grid>
+                        <Border Grid.Row="3" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                            <Grid>
+                                <ListView x:Name="AndroidEntriesList" SelectionMode="Extended" IsMultiSelectCheckBoxEnabled="True" SelectionChanged="OnAndroidSelectionChanged" DoubleTapped="OnAndroidEntryDoubleTapped" KeyDown="OnAndroidListKeyDown" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{x:Bind Label('ملفات ومجلدات هاتف Android', 'Files and folders on Android')}">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Padding="4,6" ColumnSpacing="10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <FontIcon Glyph="{Binding Glyph}" FontSize="19" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" FlowDirection="LeftToRight" TextReadingOrder="UseFlowDirection" TextAlignment="{Binding NameAlignment}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Name}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Text="{Binding TypeLabel}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                                <StackPanel x:Name="AndroidEmptyState" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" IsHitTestVisible="False">
+                                    <FontIcon Glyph="" FontSize="30" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock x:Name="AndroidEmptyTitle" Text="{x:Bind Label('في انتظار هاتف USB', 'Waiting for a USB phone')}" TextWrapping="WrapWholeWords" TextAlignment="Center" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="AndroidEmptyDetail" Text="{x:Bind Label('يظهر الهاتف المتصل تلقائيًا في القائمة العلوية.', 'Connected phones appear in the list above.')}" TextWrapping="WrapWholeWords" TextAlignment="Center" FontSize="12" />
+                                    <ProgressRing x:Name="AndroidBrowseProgress" IsActive="False" Width="24" Height="24" Visibility="Collapsed" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Grid Grid.Row="4" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="AndroidSelectionSummary" Text="{x:Bind Label('لا توجد عناصر محددة', 'No items selected')}" VerticalAlignment="Center"
+                                       FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                <Button x:Name="AndroidSelectAllButton" Click="OnSelectAllAndroidClicked" Padding="6,2" Content="{x:Bind Label('تحديد الكل', 'Select all')}"
+                                        ToolTipService.ToolTip="{x:Bind Label('تحديد الكل — Ctrl+A', 'Select all — Ctrl+A')}" />
+                                <Button x:Name="AndroidClearSelectionButton" Click="OnClearAndroidSelectionClicked" Padding="6,2" Content="{x:Bind Label('إلغاء التحديد', 'Clear selection')}" />
+                            </StackPanel>
+                        </Grid>
+                        <Button x:Name="DownloadButton" Grid.Row="5" Style="{StaticResource AccentButtonStyle}" IsEnabled="False" HorizontalAlignment="Stretch" Click="OnDownloadClicked">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="" FontSize="14" />
+                                <TextBlock Text="{x:Bind Label('مراجعة النسخ إلى الكمبيوتر', 'Review copy to PC')}" TextWrapping="WrapWholeWords" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+        <Border x:Name="OperationFooter" Grid.Row="3" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="20,10">
+            <Grid x:Name="OperationFooterGrid" ColumnSpacing="12" RowSpacing="6">
+                <Grid.Resources>
+                    <x:Double x:Key="ProgressBarTrackHeight">5</x:Double>
+                </Grid.Resources>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" MinHeight="34" />
+                    <RowDefinition Height="Auto" MinHeight="20" />
+                    <RowDefinition x:Name="OperationMeterRow" Height="0" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="OperationStageText" Text="{x:Bind Label('نسخ مع الاحتفاظ بالأصول • USB فقط • SHA-256', 'Keep originals • USB only • SHA-256')}"
+                           VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" TextWrapping="NoWrap" MaxLines="1"
+                           TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level2" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button x:Name="SavedJobsButton" Click="OnSavedJobsClicked" ToolTipService.ToolTip="{x:Bind Label('مراجعة وفحص مهمة محفوظة — قراءة فقط دون استئناف', 'Inspect a saved job — read only, no resume')}" AutomationProperties.Name="{x:Bind Label('مراجعة وفحص مهمة محفوظة دون استئناف', 'Inspect a saved job without resuming')}">
+                        <FontIcon Glyph="&#xE9D5;" FontSize="16" />
+                    </Button>
+                    <Button x:Name="ReportHistoryButton" Click="OnReportHistoryClicked" ToolTipService.ToolTip="{x:Bind Label('التقارير السابقة — لا يلزم توصيل الهاتف', 'Previous reports — no phone needed')}" AutomationProperties.Name="{x:Bind Label('التقارير السابقة', 'Previous reports')}">
+                        <FontIcon Glyph="&#xE9F9;" FontSize="16" />
+                    </Button>
+                    <Button x:Name="ReportButton" Content="{x:Bind Label('التقرير', 'Report')}" Click="OnReportClicked" Visibility="Collapsed" />
+                    <Button x:Name="CancelTransferButton" Content="{x:Bind Label('إلغاء', 'Cancel')}" Click="OnCancelTransferClicked" Visibility="Collapsed" />
+                </StackPanel>
+                <Grid Grid.Row="2" Grid.ColumnSpan="2">
+                    <Grid x:Name="OperationMeter" Visibility="Collapsed" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="OperationPercentageText" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" />
+                        <ProgressBar x:Name="OperationProgressBar" Grid.Column="1" Minimum="0" Maximum="100" Value="0"
+                                     MinHeight="5" CornerRadius="3" VerticalAlignment="Center" HorizontalAlignment="Stretch"
+                                     Visibility="Collapsed" AutomationProperties.Name="{x:Bind Label('تقدّم المهمة كاملة', 'Overall job progress')}" />
+                    </Grid>
+                </Grid>
+                <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition x:Name="FooterFileColumn" Width="0" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="OperationDetailText" VerticalAlignment="Center"
+                               Text="{x:Bind Label('تُكتشف الهواتف تلقائيًا. لا تُستبدل الملفات الموجودة.', 'USB phones are detected automatically. Existing files are not replaced.')}"
+                               FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    <Grid x:Name="FileProgressRow" Grid.Column="1" Visibility="Collapsed" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition x:Name="FileMetricsColumn" Width="3*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="FileProgressStateText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="FileProgressNameText" Grid.Column="1" FontSize="12" FlowDirection="LeftToRight" TextReadingOrder="UseFlowDirection"
+                                   TextAlignment="Right" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock x:Name="FileProgressText" Grid.Column="2" FontSize="12" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

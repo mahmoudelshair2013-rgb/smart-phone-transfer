@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\FamilySafeTransfer.Domain\FamilySafeTransfer.Domain.csproj" />
+    <ProjectReference Include="..\FamilySafeTransfer.Application\FamilySafeTransfer.Application.csproj" />
+    <EmbeddedResource Include="Native\*.bin" />
+    <EmbeddedResource Include="Native\install_receiver_lab.sh" Condition="'$(FstG4JournalLab)' == 'true'" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <Target Name="RefuseDistributionOfG4AdbLab" BeforeTargets="GenerateNuspec;PrepareForPublish;Pack;Publish" Condition="'$(FstG4JournalLab)' == 'true'">
+    <Error Text="The G4 ADB planning build is an isolated laboratory artifact, not a distributable." />
+  </Target>
+</Project>

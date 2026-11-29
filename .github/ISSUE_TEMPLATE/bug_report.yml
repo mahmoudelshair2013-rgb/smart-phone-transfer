@@ -1,0 +1,20 @@
+name: Bug report
+description: Report ordinary behavior using synthetic files and redacted details.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: Do not attach transfer reports, logs, personal paths, phone identifiers, or photos. For a security issue, use the private Security reporting channel.
+  - type: input
+    id: revision
+    attributes:
+      label: Commit or version
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened and what did you expect?
+      description: Include Windows and Android versions and the transfer direction, if applicable. Describe only synthetic files and redacted paths.
+    validations:
+      required: true

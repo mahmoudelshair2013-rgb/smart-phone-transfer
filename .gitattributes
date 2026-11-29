@@ -1,0 +1,6 @@
+# Accept CRLF and existing terminal blank lines without changing tested source bytes.
+* whitespace=blank-at-eol,space-before-tab,cr-at-eol,-blank-at-eof
+
+# Keep pinned license and vendor notice bytes in their reviewed LF representation.
+/LICENSE text eol=lf
+/build/notice-texts/*.txt text eol=lf -whitespace

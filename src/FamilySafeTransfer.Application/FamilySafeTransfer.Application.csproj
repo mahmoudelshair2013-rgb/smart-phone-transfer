@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\FamilySafeTransfer.Domain\FamilySafeTransfer.Domain.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <Target Name="RefuseDistributionOfG4ApplicationLab" BeforeTargets="GenerateNuspec;PrepareForPublish;Pack;Publish" Condition="'$(FstG4JournalLab)' == 'true'">
+    <Error Text="The G4 Application laboratory build is not a distributable." />
+  </Target>
+
+</Project>

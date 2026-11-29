@@ -1,0 +1,22 @@
+SQLite components used by Smart phone transfer
+=============================================
+
+Microsoft.Data.Sqlite and Microsoft.Data.Sqlite.Core, version 10.0.15
+Package attribution: Copyright (c) Microsoft Corporation. All rights reserved.
+License: MIT. See Microsoft.Data.Sqlite-License.txt.
+Source license: https://github.com/dotnet/dotnet/blob/8e0f8ed2312954727f8919d7d1c2f78b483b4ee7/src/efcore/LICENSE.txt
+
+SQLitePCLRaw.bundle_e_sqlite3, SQLitePCLRaw.core,
+SQLitePCLRaw.lib.e_sqlite3 and SQLitePCLRaw.provider.e_sqlite3, version 2.1.13
+Package attribution: Copyright 2014-2024 SourceGear, LLC.
+Package-declared license: Apache-2.0. See SQLitePCLRaw-License.txt.
+Source: https://github.com/ericsink/SQLitePCL.raw
+Supplementary attribution: SQLitePCLRaw-Applicable-Notice.txt reproduces the
+SQLitePCLRaw, SQLite and MS Open Tech sections of an upstream notice from
+revision ca835d2 (v2.1.12). It is not represented as a notice from an
+independently verified 2.1.13 source revision or an exhaustive native SBOM.
+Source notice: https://github.com/ericsink/SQLitePCL.raw/blob/ca835d2/NOTICE.TXT
+
+The original SQLite source is dedicated to the public domain by its authors.
+That does not replace the package-level attribution for the files above.
+SQLite copyright statement: https://www.sqlite.org/copyright.html
