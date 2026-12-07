@@ -1,25 +1,37 @@
 # Smart phone transfer
 
-A Windows 11 x64 desktop app for copying files between a PC and a USB-authorized Android device. The interface is available in English and Arabic. [العربية](README.ar.md)
+<img src="src/FamilySafeTransfer.Desktop/Assets/SmartPhoneTransfer.png" width="64" alt="Smart phone transfer icon">
 
-**This repository publishes source code and build instructions. It does not advertise a downloadable Windows release.** Do not download builds from links in issues, comments, or unofficial mirrors.
+Copy files between a Windows 11 x64 PC and a USB-authorized Android device. Browse both devices, review the destination before copying, and see what was verified, skipped, or left incomplete. The interface is available in English and Arabic. [اقرأ بالعربية](README.ar.md)
 
-## What the app does
+**Source code and build instructions are available. No Windows EXE is published from this repository.** Do not use binaries linked from issues or unofficial mirrors.
 
-- Browse accessible folders on the PC and phone, select files and folders, and copy in either direction. A data-capable USB cable, Windows device support and approval of USB debugging on the phone are required.
-- **Verified copy (SHA-256):** available in both directions. The app checks file contents, keeps originals, and does not replace existing files. It can leave a conflict unchanged or keep both under different names.
-- **Fast copy (length check only):** from Android to PC only, on a compatible USB session and a supported local NTFS destination, when built with the pinned read-only reader. It checks the length of copied files and does not confirm content matches. The app asks before placing the reader in a technical phone directory for the job; it does not remove it automatically.
-- **Fast copy from PC to Android is not available.** Use verified copy to send files to the phone. The app never changes modes automatically.
-- Use USB for phone transfers. There is no Wi-Fi transfer option, account sign-in, cloud feature, built-in telemetry, or runtime component download. The private ADB service uses the local loopback interface on the PC; that is not a wireless phone connection.
+## Why use it?
 
-## Limits and local data
+- **Know what happened to your files.** Verified copy compares SHA-256 content fingerprints. Matching destination files do not need to be copied again, and conflicts are not silently overwritten.
+- **Separate speed from verification.** Fast copy is an explicit choice for compatible Android-to-PC jobs. A length check is not proof that file contents match.
+- **Keep transfers and reports local.** The app uses authorized USB and keeps originals. It has no cloud account, telemetry, wireless phone transfer, or runtime component download.
 
-- Access depends on the phone, its permissions, drivers and storage. Some phone destinations cannot publish the completed file safely under its final name; in that case the default verified route stops rather than silently downgrading. An explicitly selected exclusive-create option, where offered, can leave an incomplete destination file after interruption. It does not overwrite an existing file.
-- “Verified” is an audit result for the files and observations in a completed job. It is not an ongoing guarantee against later changes, disk failure, or power loss. There is no raw ADB mode, source deletion, iOS support, or full-phone backup.
-- A portable build is distributed as one file but can extract its dependencies at startup and store reports, recovery state, and ADB authorization material locally. Reports can include file names, paths, and fingerprints. Never attach them to public issues. Third-party sync configured for a destination is outside the app's control.
+## Choose a copy mode
 
-## Build, licensing and security
+| Mode | Direction | What the result tells you |
+| --- | --- | --- |
+| **Verified copy** | Android ↔ Windows, where device and storage capabilities permit | File contents are checked with SHA-256. A matching destination can be kept without re-copying; a conflicting file can be left unchanged or kept under a different name. |
+| **Fast copy** | Android → Windows only, to a supported local NTFS destination | Copied file lengths are checked, not content. Requires a compatible USB session and a build with the pinned read-only Android helper. |
 
-- [Build and run the device-free tests](BUILDING.md). The build requires pinned dependencies, including a separately obtained Android SDK Platform-Tools input. It does not require a Google account or Google Play services at runtime.
-- [Apache-2.0 license](LICENSE) for project-authored code and build scripts. [Third-party components and notices](THIRD_PARTY.md) have their own terms. This project is independent of Google and Microsoft.
-- [Contributing](CONTRIBUTING.md) · [Security and privacy](SECURITY.md). Use private reporting for security concerns. Do not disable Windows or Android protections to use this software.
+To get started with a build, connect an authorized Android device with a data-capable USB cable, approve USB debugging, select a destination, and review the proposed copy. Keep your originals until you've reviewed the result. The app never switches copy modes silently.
+
+### Important limits
+
+- Access depends on the device, storage, and Windows driver. Fast copy may ask permission to place its read-only helper in a technical phone folder; it is not automatically removed. There is no raw ADB mode, fast copy to Android, source deletion, full-phone backup, or iPhone support.
+- If a phone destination cannot safely publish a completed file under its final name, the default verified route stops. An explicit exclusive-create option, where offered, may leave a partial file after interruption, but does not overwrite an existing file.
+- A portable build can extract dependencies and store reports, recovery state, and ADB authorization data on the PC. Reports may contain names, paths, and hashes; do not attach them to public issues. Local ADB loopback is not wireless phone transport. Separately configured folder synchronization is outside the app's control.
+- A verified result describes the completed checks in that job. It is not a guarantee against later edits, disk failure, or power loss.
+
+## Build, validate, or contribute
+
+- [Build and run the tests](BUILDING.md) · [Recorded results and their limits](VALIDATION.md)
+- [Roadmap: more devices, transfer routes, and iPhone feasibility](ROADMAP.md) · [Maintenance workflow](MAINTENANCE.md)
+- [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security and private reporting](SECURITY.md)
+
+Project-authored code and build scripts are under [Apache-2.0](LICENSE). [Third-party components](THIRD_PARTY.md) have their own terms. This is an independent project, not a product of Google, Microsoft, or Apple.
