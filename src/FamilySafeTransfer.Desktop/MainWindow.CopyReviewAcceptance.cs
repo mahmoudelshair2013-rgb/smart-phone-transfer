@@ -4,6 +4,7 @@ using FamilySafeTransfer.Application;
 using FamilySafeTransfer.Domain;
 using FamilySafeTransfer.Storage;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics;
 
@@ -29,7 +30,7 @@ public sealed partial class MainWindow
             G3ReadOnlyFixturePhone phone = new(source);
             List<AndroidDirectoryEntry> selection = [];
             const string conflictName = "001 — اختلاف مقصود في الملف التجريبي 😀.bin";
-            for (int index = 1; index <= 14; index++)
+            for (int index = 1; index <= 45; index++)
             {
                 string name = index == 1 ? conflictName : $"{index:D3} — ملف اصطناعي لاختبار معاينة الأسماء الطويلة.bin";
                 CanonicalAndroidPath path = CanonicalAndroidPath.Parse($"{remote.Canonical}/{name}");
@@ -56,8 +57,26 @@ public sealed partial class MainWindow
 
             var (before, noExclusive) = CreateCopyPlanPreview(plans.Download, null, []);
             if (noExclusive is not null || string.IsNullOrEmpty(before.SecondaryButtonText)
-                || !ReviewTexts(before).Any(static value => value.Contains("12", StringComparison.Ordinal) && value.Contains("14", StringComparison.Ordinal)))
+                || !ReviewTexts(before).Any(static value => value.Contains("12", StringComparison.Ordinal) && value.Contains("45", StringComparison.Ordinal)))
                 throw new IOException("SYNTHETIC_COPY_REVIEW_PREVIEW_LIMIT");
+            CheckOrdinaryMode(before, "النسخ الموثّق · SHA-256", null, "النسخ السريع إلى الهاتف");
+            if (before.Content is not ScrollViewer { Content: StackPanel previewBody }
+                || previewBody.Children.OfType<Expander>().SingleOrDefault() is not { IsExpanded: false, Content: null } allPaths)
+                throw new IOException("SYNTHETIC_COPY_REVIEW_ALL_PATHS_NOT_LAZY");
+            string frozenPlan = plans.Download.Plan.Digest;
+            allPaths.IsExpanded = true;
+            if (allPaths.Content is not CopyPlanPathsView view || view.Paths.DisplayedItems != 40)
+                throw new IOException("SYNTHETIC_COPY_REVIEW_FIRST_PAGE");
+            view.Paths.ShowPage(1);
+            if (view.Paths.DisplayedItems != 5) throw new IOException("SYNTHETIC_COPY_REVIEW_LAST_PAGE");
+            await view.ApplySearchAsync("045");
+            if (view.Paths.DisplayedItems != 1) throw new IOException("SYNTHETIC_COPY_REVIEW_SEARCH_MATCH");
+            await view.ApplySearchAsync("synthetic-empty-result");
+            if (view.Paths.DisplayedItems != 0) throw new IOException("SYNTHETIC_COPY_REVIEW_SEARCH_EMPTY");
+            await view.ApplySearchAsync("");
+            if (view.Paths.DisplayedItems != 40 || plans.Download.Plan.Digest != frozenPlan)
+                throw new IOException("SYNTHETIC_COPY_REVIEW_SEARCH_CHANGED_PLAN");
+            await view.FinishSearchAsync();
 
             List<object> captures = [];
             foreach (ElementTheme theme in new[] { ElementTheme.Light, ElementTheme.Dark })
@@ -81,12 +100,30 @@ public sealed partial class MainWindow
                 captures.Add(await CaptureSyntheticDialogAsync(upload, Path.Combine(output, prefix + "-upload-policy.png"),
                     reveal: exclusive, checkSecondaryButton: true));
             }
+            var (arabicUpload, firstConsent) = CreateCopyPlanPreview(plans.Upload, null, []);
+            CheckOrdinaryMode(arabicUpload, "النسخ الموثّق · SHA-256", "النسخ السريع إلى الهاتف غير متاح", "النسخ السريع إلى الكمبيوتر",
+                "لا يبدأ نسخ الملفات المختارة، ولا يُفعّل الإنشاء الحصري تلقائيًا.");
+            CheckExclusiveConsent(firstConsent, "لهذه المهمة فقط", "قد يبقى ناقصًا");
+            firstConsent!.IsChecked = true;
+            var (_, nextConsent) = CreateCopyPlanPreview(plans.Upload, null, []);
+            CheckExclusiveConsent(nextConsent, "لهذه المهمة فقط", "قد يبقى ناقصًا");
+            if (!TryToggleInterfaceLanguage()) throw new IOException("SYNTHETIC_COPY_REVIEW_LANGUAGE_CHANGE");
+            var (english, englishConsent) = CreateCopyPlanPreview(plans.Upload, null, []);
+            var (englishDownload, _) = CreateCopyPlanPreview(plans.Download, null, []);
+            CheckExclusiveConsent(englishConsent, "for this job only", "incomplete file");
+            CheckOrdinaryMode(english, "Verified copy · SHA-256", "Fast copy to phone isn't available", "Fast copy to PC",
+                "copying the selected files won't start. Exclusive creation is never enabled automatically.");
+            CheckOrdinaryMode(englishDownload, "Verified copy · SHA-256", null, "Fast copy to phone");
+            if (!TryToggleInterfaceLanguage()) throw new IOException("SYNTHETIC_COPY_REVIEW_LANGUAGE_RESTORE");
             if (!(await File.ReadAllBytesAsync(conflictPath, token)).AsSpan().SequenceEqual("xyz"u8)
                 || Directory.EnumerateFiles(local).Count() != 1)
                 throw new IOException("SYNTHETIC_COPY_REVIEW_DESTINATION_CHANGED");
             await using FileStream proof = new(Path.Combine(output, "result.json"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
             await JsonSerializer.SerializeAsync(proof, new { Status = "PASS", Captures = captures, Directions = 2, PreviewLimit = 12,
-                EndpointLabelsMatchPlan = true, UploadExclusiveDefaultUnchecked = true, OriginalUnchanged = true, TransportStarts = 0 },
+                EndpointLabelsMatchPlan = true, UploadExclusiveDefaultUnchecked = true, UploadConsentFreshAndBilingual = true,
+                PathsLazyPagedAndSearched = true, PathReviewPreservesPlan = true,
+                FastAvailabilityBilingualAndInformational = true, UploadNoAutomaticFallbackExplicit = true,
+                OriginalUnchanged = true, TransportStarts = 0 },
                 new JsonSerializerOptions { WriteIndented = true }, token);
         }
         catch (Exception error)
@@ -104,6 +141,29 @@ public sealed partial class MainWindow
 
         static IEnumerable<string> ReviewTexts(ContentDialog dialog) =>
             dialog.Content is ScrollViewer { Content: Panel body } ? TextsIn(body) : [];
+
+        static void CheckOrdinaryMode(ContentDialog dialog, string verified, string? note, string otherDirection, string? noFallback = null)
+        {
+            string[] lines = ReviewTexts(dialog).ToArray();
+            if (dialog.Content is not ScrollViewer { Content: Panel body } || ContainsRadioButton(body)
+                || !lines.Contains(verified, StringComparer.Ordinal)
+                || (note is not null && lines.Count(line => line.Contains(note, StringComparison.Ordinal)) != 1)
+                || lines.Any(line => line.Contains(otherDirection, StringComparison.Ordinal))
+                || (noFallback is not null && !lines.Any(line => line.Contains(noFallback, StringComparison.Ordinal))))
+                throw new IOException("SYNTHETIC_COPY_REVIEW_ORDINARY_MODE_NOT_EXPLICIT");
+        }
+
+        static bool ContainsRadioButton(Panel body) =>
+            body.Children.Any(child => child is RadioButton || child is Panel nested && ContainsRadioButton(nested));
+
+        static void CheckExclusiveConsent(CheckBox? option, string scope, string warning)
+        {
+            if (option is not { IsChecked: false, Content: TextBlock content }
+                || !content.Text.Contains(scope, StringComparison.Ordinal)
+                || !content.Text.Contains(warning, StringComparison.Ordinal)
+                || AutomationProperties.GetName(option) != content.Text)
+                throw new IOException("SYNTHETIC_COPY_REVIEW_EXPLICIT_CONSENT_TEXT");
+        }
 
         static IEnumerable<string> TextsIn(Panel body) => body.Children.SelectMany(static item => item switch
         {

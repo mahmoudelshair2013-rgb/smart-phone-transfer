@@ -38,6 +38,8 @@ public sealed partial class MainWindow
         UpdateSelectionSummaries();
         if (_lastReport?.Outcome == Domain.JobOutcome.Verified && OperationProgressBar.Value == 100)
             SetJobProgress(100, verified: true);
+        else if (_lastSelectedFastCopy is not null && OperationProgressBar.Value == 100)
+            ShowSelectedFastCompletionProgress();
         return true;
     }
 
@@ -45,7 +47,6 @@ public sealed partial class MainWindow
     {
         RootGrid.Language = LanguageTag;
         RootGrid.FlowDirection = WindowsCard.FlowDirection = AndroidCard.FlowDirection = ConnectionStrip.FlowDirection = ReadingDirection;
-        FileProgressNameText.TextAlignment = NameTextAlignment;
         Bindings.Update();
         foreach (var (element, phrase) in _localizedLabels) element.Text = phrase.Value;
         if (_localizedLabels.TryGetValue(OperationStageText, out UiPhrase stage))

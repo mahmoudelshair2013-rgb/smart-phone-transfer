@@ -117,8 +117,8 @@ internal sealed partial class G4UploadPrivateUsbPeerLab : IG4UploadStagePeer, ID
     public async ValueTask<G4UploadWireLease> ConnectOwnedAsync(G4UploadWirePurpose purpose, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        // No physical payload, even with a valid installed receiver. A separate reviewed gate will be
-        // needed for proven atomic no-replace, a durable staging intent and a retained Windows source.
+        // No physical payload or publication, even with a valid installed receiver. A separate reviewed
+        // gate is needed for proven atomic no-replace, durable action intents and a retained Windows source.
         if (purpose != G4UploadWirePurpose.ObserveIdentity)
             throw new AdbTransportException("FAST_UPLOAD_PHYSICAL_PAYLOAD_NOT_ADMITTED");
         string executableName = ExecutableName;

@@ -13,7 +13,7 @@ internal enum G4UploadStampKind { Directory, RegularFile }
 internal sealed record G4UploadObjectStamp(G4UploadUsbScope Scope, CanonicalAndroidPath Path,
     G4UploadStampKind Kind, ulong Device, ulong Inode, long Length, uint LinkCount);
 internal sealed record G4UploadWireLease(G4UploadUsbScope Scope, Stream Wire, CancellationToken Revoked);
-internal enum G4UploadWirePurpose { ObserveIdentity, StreamPayload }
+internal enum G4UploadWirePurpose { ObserveIdentity, StreamPayload, PublishStage }
 
 // The physical peer admits observation only after a confirmed install in this generation.
 internal interface IG4UploadStagePeer
@@ -83,6 +83,8 @@ internal sealed class G4UploadStageAttempt
 {
     private readonly byte[] _expectedReceipt;
     private int _consumed;
+    private int _publicationClaimed;
+    private G4UploadStageReceipt? _streamed;
 
     internal G4UploadStageAttempt(G4UploadUsbScope scope, G4UploadObjectStamp parent,
         G4UploadObjectStamp stage, long length, string executableName)
@@ -122,6 +124,30 @@ internal sealed class G4UploadStageAttempt
             throw new AdbTransportException("FAST_UPLOAD_STAGE_ATTEMPT_CONSUMED");
     }
 
+    internal void SetObservedStage(G4UploadStageReceipt receipt)
+    {
+        if (Volatile.Read(ref _consumed) != 1 || receipt != new G4UploadStageReceipt(Scope, Stage.Path, Stage.Inode, Length)
+            || Interlocked.CompareExchange(ref _streamed, receipt, null) is not null)
+            throw new AdbTransportException("FAST_UPLOAD_STAGE_RECEIPT_MISMATCH");
+    }
+
+    internal void ClaimPublication(G4UploadStageReceipt receipt)
+    {
+        if (!ReferenceEquals(Volatile.Read(ref _streamed), receipt))
+            throw new AdbTransportException("FAST_UPLOAD_PUBLICATION_REQUIRES_LIVE_STAGE_RECEIPT");
+        if (Interlocked.Exchange(ref _publicationClaimed, 1) != 0)
+            throw new AdbTransportException("FAST_UPLOAD_PUBLICATION_ATTEMPT_CONSUMED");
+    }
+
+    internal byte[] ExpectedPublicationReceipt(ReadOnlySpan<byte> finalLeaf)
+    {
+        var bytes = new byte[ReceiptLength + finalLeaf.Length + 1];
+        _expectedReceipt.CopyTo(bytes, 0);
+        "FSTAP1\0"u8.CopyTo(bytes);
+        finalLeaf.CopyTo(bytes.AsSpan(ReceiptLength));
+        return bytes;
+    }
+
     private static byte[] FormatReceipt(string name, ulong device, ulong parentInode, ulong stageInode, long length)
     {
         var receipt = new byte[ReceiptLength];
@@ -137,7 +163,7 @@ internal sealed class G4UploadStageAttempt
 
 internal sealed record G4UploadStageReceipt(G4UploadUsbScope Scope, CanonicalAndroidPath StagePath, ulong Inode, long Length);
 
-/// <summary>One scoped shell-v2 input stream and one stage receipt. No reconnect, fallback, publish or cleanup.</summary>
+/// <summary>One-use, scoped lab commands. The physical peer refuses both payload and publication.</summary>
 internal static partial class G4FastUploadStageChannelLab
 {
     private const int HeaderBytes = 5;
@@ -167,7 +193,7 @@ internal static partial class G4FastUploadStageChannelLab
         }, token);
     }
 
-    internal static ValueTask<G4UploadStageReceipt> ExecuteAsync(G4UploadStageAttempt attempt, Stream content,
+    internal static async ValueTask<G4UploadStageReceipt> ExecuteAsync(G4UploadStageAttempt attempt, Stream content,
         IG4UploadStagePeer peer, CancellationToken token, TimeSpan? testInactivity = null)
     {
         token.ThrowIfCancellationRequested();
@@ -179,14 +205,16 @@ internal static partial class G4FastUploadStageChannelLab
         if (peer.ExecutableName != attempt.ExecutableName)
             throw new AdbTransportException("FAST_UPLOAD_STAGE_EXECUTABLE_CHANGED");
         TimeSpan inactivity = testInactivity ?? DefaultInactivity;
-        return WithLeaseAsync(attempt.Scope, peer, G4UploadWirePurpose.StreamPayload, attempt.Service, inactivity, async (wire, stop) =>
+        var receipt = await WithLeaseAsync(attempt.Scope, peer, G4UploadWirePurpose.StreamPayload, attempt.Service, inactivity, async (wire, stop) =>
         {
             var closure = new StdinClosure();
             Task reader = ReadStageResultAsync(wire, attempt, closure, stop.Token);
             Task writer = SendContentAsync(wire, content, attempt.Length, closure, stop, inactivity);
             await CompleteDuplexAsync(reader, writer, stop).ConfigureAwait(false);
             return new G4UploadStageReceipt(attempt.Scope, attempt.Stage.Path, attempt.Stage.Inode, attempt.Length);
-        }, token);
+        }, token).ConfigureAwait(false);
+        attempt.SetObservedStage(receipt);
+        return receipt;
     }
 
     private static G4UploadStageAttempt ParseObservation(byte[] frame, string challenge, string name,

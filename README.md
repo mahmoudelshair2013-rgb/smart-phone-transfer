@@ -7,13 +7,15 @@ A Windows 11 x64 desktop app for copying files between a PC and a USB-authorized
 ## What the app does
 
 - Browse accessible folders on the PC and phone, select files and folders, and copy in either direction. A data-capable USB cable, Windows device support and approval of USB debugging on the phone are required.
-- Check file content with SHA-256 in the verified route, keep originals, and never silently replace an existing file. The app can skip a conflict or keep both under different names.
+- **Verified copy (SHA-256):** available in both directions. The app checks file contents, keeps originals, and does not replace existing files. It can leave a conflict unchanged or keep both under different names.
+- **Fast copy (length check only):** from Android to PC only, on a compatible USB session and a supported local NTFS destination, when built with the pinned read-only reader. It checks the length of copied files and does not confirm content matches. The app asks before placing the reader in a technical phone directory for the job; it does not remove it automatically.
+- **Fast copy from PC to Android is not available.** Use verified copy to send files to the phone. The app never changes modes automatically.
 - Use USB for phone transfers. There is no Wi-Fi transfer option, account sign-in, cloud feature, built-in telemetry, or runtime component download. The private ADB service uses the local loopback interface on the PC; that is not a wireless phone connection.
 
 ## Limits and local data
 
 - Access depends on the phone, its permissions, drivers and storage. Some phone destinations cannot publish the completed file safely under its final name; in that case the default verified route stops rather than silently downgrading. An explicitly selected exclusive-create option, where offered, can leave an incomplete destination file after interruption. It does not overwrite an existing file.
-- “Verified” is an audit result for the files and observations in a completed job. It is not an ongoing guarantee against later changes, disk failure, or power loss. The ordinary build does not include lab-only fast/raw routes, source deletion, iOS support, or a full-phone backup.
+- “Verified” is an audit result for the files and observations in a completed job. It is not an ongoing guarantee against later changes, disk failure, or power loss. There is no raw ADB mode, source deletion, iOS support, or full-phone backup.
 - A portable build is distributed as one file but can extract its dependencies at startup and store reports, recovery state, and ADB authorization material locally. Reports can include file names, paths, and fingerprints. Never attach them to public issues. Third-party sync configured for a destination is outside the app's control.
 
 ## Build, licensing and security

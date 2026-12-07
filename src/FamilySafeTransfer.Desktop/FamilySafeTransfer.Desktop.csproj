@@ -18,6 +18,8 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <PublishTrimmed>false</PublishTrimmed>
     <PublishSingleFile>false</PublishSingleFile>
+    <!-- Match the locked portable analyzer dependency in an unpackaged Desktop validation build, without enabling packaging. -->
+    <EnableSingleFileAnalyzer Condition="'$(FstLockedDesktopCheck)' == 'true'">true</EnableSingleFileAnalyzer>
     <!-- A custom BaseOutputPath must not make sibling builds into WinUI content. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
   </PropertyGroup>

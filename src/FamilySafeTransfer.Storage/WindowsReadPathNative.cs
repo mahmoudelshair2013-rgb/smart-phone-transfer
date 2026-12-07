@@ -43,17 +43,30 @@ public sealed partial class WindowsOpenedPathReader : IWindowsOpenedPathReader
 
 internal static partial class WindowsReadPathNative
 {
-    internal static SafeFileHandle OpenExistingJournalSharedFile(string canonicalPath)
+    internal static SafeFileHandle OpenExistingJournalSharedFile(string canonicalPath) =>
+        RequireOpened(OpenJournalSharedHandle(canonicalPath));
+
+    private static SafeFileHandle OpenJournalSharedHandle(string canonicalPath)
     {
         // Attribute-only access does not enforce the intended sharing guard. Request read-data + attributes;
         // The journal-only primitive shares read/write, not deletion, with SQLite. Callers supply only
         // the exact main name (writer admission) or its three derived sidecar names.
         const uint readDataAndAttributes = 0x81, shareReadWrite = 3, openExisting = 3;
         const uint openReparsePoint = 0x00200000, backupSemantics = 0x02000000;
-        SafeFileHandle handle = Native.Open("\\\\?\\" + canonicalPath, readDataAndAttributes, shareReadWrite,
+        return Native.Open("\\\\?\\" + canonicalPath, readDataAndAttributes, shareReadWrite,
             nint.Zero, openExisting, openReparsePoint | backupSemantics, nint.Zero);
-        return RequireOpened(handle);
     }
+
+#if FST_G4_JOURNAL_LAB
+    // Same native open and failure mapping as the ordinary writer. Only definite missing is data instead of an exception.
+    internal static SafeFileHandle? OpenJournalSidecarIfPresentLab(string canonicalPath)
+    {
+        SafeFileHandle handle = OpenJournalSharedHandle(canonicalPath);
+        if (!handle.IsInvalid) return handle;
+        int error = Marshal.GetLastPInvokeError(); handle.Dispose();
+        return error is 2 or 3 ? null : throw ProtectedOpenError(error);
+    }
+#endif
 
     internal static SafeFileHandle CreateNewJournalFile(string canonicalPath)
     {
@@ -88,14 +101,16 @@ internal static partial class WindowsReadPathNative
     {
         if (!handle.IsInvalid) return handle;
         int error = Marshal.GetLastPInvokeError(); handle.Dispose();
-        throw error switch
+        throw ProtectedOpenError(error);
+    }
+
+    private static Exception ProtectedOpenError(int error) => error switch
         {
             2 => new FileNotFoundException("WINDOWS_READ_OBJECT_MISSING"),
             3 => new DirectoryNotFoundException("WINDOWS_READ_PARENT_MISSING"),
             5 => new UnauthorizedAccessException("WINDOWS_READ_ACCESS_DENIED"),
             _ => new IOException("WINDOWS_PROTECTED_OPEN_FAILED")
         };
-    }
     private static partial class Native
     {
         [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]

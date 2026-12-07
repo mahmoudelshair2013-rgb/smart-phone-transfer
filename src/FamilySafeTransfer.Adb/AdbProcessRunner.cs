@@ -61,6 +61,8 @@ public sealed record AdbExecutionLimits
         AdbCommandKind.G4ReadFastSourceStamp => new(TimeSpan.FromSeconds(15), G4FastDownloadSourceLab.MaximumFrameCharacters, 1024),
 #endif
         AdbCommandKind.ReadDescriptorEvidence => new(TimeSpan.FromHours(24), AdbDescriptorEvidenceParser.MaximumFrameCharacters, 262_144),
+        AdbCommandKind.ReadOwnedFastSourceStamp => new(TimeSpan.FromSeconds(15), AdbFastSourceStamp.MaximumFrameCharacters, 1024),
+        AdbCommandKind.ListOwnedFastPlanDirectory => new(TimeSpan.FromSeconds(15), 262_144, 1024),
         AdbCommandKind.ObserveDestinationFileLength => new(TimeSpan.FromSeconds(5), AdbDestinationLengthParser.MaximumFrameCharacters, 1024),
         AdbCommandKind.ListDirectory => new(TimeSpan.FromMinutes(5), 4_194_304, 262_144),
         AdbCommandKind.NativeDestinationOperation => new(TimeSpan.FromHours(24), 1_048_576, 262_144),

@@ -198,9 +198,12 @@ public sealed partial class MainWindow
             if (script.Mode is null) return null;
         }
         else if (await ShowRecoveryDialogAsync(dialog, token) != ContentDialogResult.Primary) return null;
-        if (quick.IsChecked == true) { _ = offer.ConfirmSelection(VerificationPolicy.ExplicitSizeOnlyUnverified); return FastMainMode.Fast; }
-        if (full.IsChecked == true) { _ = offer.ConfirmSelection(VerificationPolicy.StrictSha256); return FastMainMode.Strict; }
-        throw new IOException("FAST_MAIN_NO_MODE_SELECTED");
+        return ConfirmCopyMode(offer, full.IsChecked == true, quick.IsChecked == true) switch
+        {
+            VerificationPolicy.StrictSha256 => FastMainMode.Strict,
+            VerificationPolicy.ExplicitSizeOnlyUnverified => FastMainMode.Fast,
+            _ => throw new DomainException("COPY_OFFER_MODE_NOT_AVAILABLE"),
+        };
     }
 
     private async Task<FastMainRun?> ExecuteFastMainJobAsync(FastMainMode mode, CopyModeOffer offer, string parent, IAndroidTransport strict, IFastDownloadExecutionSource fast,

@@ -127,6 +127,31 @@ internal static class WindowsAdbNetworkIsolationVerifier
         return foundExpectedListener;
     }
 
+    /// <summary>Reads both exact IPv4 connection orientations from one complete Windows owner snapshot.</summary>
+    internal static void RequireFastReciprocalConnection(int appPid, IPEndPoint client, int serverPid, IPEndPoint server)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Fast USB connection ownership requires Windows.");
+        FastLoopbackOwnershipProof.ValidateEndpoints(appPid, client, serverPid, server);
+        var rows = ReadFastReciprocalRows(static (IntPtr buffer, ref int size) => GetExtendedTcpTable(
+            buffer, ref size, order: false, AddressFamilyInet, TcpTableClass.OwnerPidAll, reserved: 0), client.Port, server.Port);
+        FastLoopbackOwnershipProof.RequireExactReciprocalTuple(rows, appPid, client, serverPid, server);
+    }
+
+    internal static IReadOnlyList<AdbOwnedTcpRow> ReadFastReciprocalRows(NativeTableReader reader, int clientPort, int serverPort)
+    {
+        // MIB_TCPROW_OWNER_PID: six native DWORDs. Keep the PID of every candidate, not just expected owners.
+        using NativeTable table = NativeTable.Read(reader, rowSize: 24);
+        return table.ReadRows<AdbOwnedTcpRow>((row, rows) =>
+        {
+            int local = ReadNetworkPort(row, 8);
+            int remote = ReadNetworkPort(row, 16);
+            if (!((local == clientPort && remote == serverPort) || (local == serverPort && remote == clientPort))) return;
+            int state = Marshal.ReadInt32(row, 0);
+            rows.Add(new(Marshal.ReadInt32(row, 20), new(AdbOwnedSocketProtocol.Tcp,
+                ReadIpv4(row, 4), local, ReadIpv4(row, 12), remote, state == TcpStateListen, state)));
+        });
+    }
+
 #if FST_G4_JOURNAL_LAB
     internal static void EnsureOwnedAcceptedFastConnection(int processId, IPEndPoint server, IPEndPoint client)
     {
@@ -314,11 +339,14 @@ internal static class WindowsAdbNetworkIsolationVerifier
             throw new Win32Exception(ErrorInsufficientBuffer, "ADB_ENDPOINT_TABLE_GROWTH_LIMIT");
         }
 
-        internal IReadOnlyList<AdbOwnedSocket> ReadRows(Action<IntPtr, List<AdbOwnedSocket>> readRow)
+        internal IReadOnlyList<AdbOwnedSocket> ReadRows(Action<IntPtr, List<AdbOwnedSocket>> readRow) =>
+            ReadRows<AdbOwnedSocket>(readRow);
+
+        internal IReadOnlyList<T> ReadRows<T>(Action<IntPtr, List<T>> readRow)
         {
             if (IsEmpty) return [];
             ObjectDisposedException.ThrowIf(_buffer == IntPtr.Zero, this);
-            List<AdbOwnedSocket> sockets = [];
+            List<T> sockets = [];
             IntPtr firstRow = IntPtr.Add(_buffer, sizeof(int));
             for (int index = 0; index < _count; index++)
             {

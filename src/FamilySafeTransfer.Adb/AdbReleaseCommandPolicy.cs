@@ -43,11 +43,23 @@ public static class AdbReleaseCommandPolicy
                 && arguments[2] == "exec-out" && arguments[3] == "sh" && arguments[4] == "-c"
                 && arguments[5] == AdbFixedScripts.DescriptorFileEvidence
                 && arguments[6] == "smartphone-descriptor-evidence" && IsCanonicalPathToken(arguments[7]),
+            AdbCommandKind.ReadOwnedFastSourceStamp =>
+                HasBoundDevicePrefix(arguments, expectedCount: 8) && arguments[1][0] != '0'
+                && ulong.TryParse(arguments[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)
+                && arguments[2] == "exec-out" && arguments[3] == "sh" && arguments[4] == "-c"
+                && arguments[5] == AdbFastSourceStamp.OwnedFixedScript
+                && arguments[6] == AdbFastSourceStamp.OwnedScriptArgument && AdbFastSourceStamp.IsCanonicalPathToken(arguments[7]),
             AdbCommandKind.ObserveDestinationFileLength =>
                 HasBoundDevicePrefix(arguments, expectedCount: 8)
                 && arguments[2] == "exec-out" && arguments[3] == "sh" && arguments[4] == "-c"
                 && arguments[5] == AdbFixedScripts.DestinationLength
                 && arguments[6] == "smartphone-destination-length" && IsCanonicalPathToken(arguments[7]),
+            AdbCommandKind.ListOwnedFastPlanDirectory =>
+                HasBoundDevicePrefix(arguments, expectedCount: 8) && arguments[1][0] != '0'
+                && ulong.TryParse(arguments[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)
+                && arguments[2] == "exec-out" && arguments[3] == "sh" && arguments[4] == "-c"
+                && arguments[5] == AdbSelectedPlanReader.DirectoryScript && arguments[6] == AdbSelectedPlanReader.DirectoryCommand
+                && AdbFastSourceStamp.IsCanonicalPathToken(arguments[7]),
             AdbCommandKind.ListDirectory =>
                 HasBoundDevicePrefix(arguments, expectedCount: 8)
                 && arguments[2] == "exec-out"

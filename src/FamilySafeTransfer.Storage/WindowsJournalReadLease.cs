@@ -20,6 +20,16 @@ public sealed partial class WindowsJournalReadLease : IDisposable
     private HeldObject? _main;
     private HeldObject? _parent;
     private bool _disposed;
+#if FST_G4_JOURNAL_LAB
+    private bool _typedMissingSidecarsLab;
+
+    internal void EnableTypedMissingSidecarsLab()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_writer) throw new InvalidOperationException("JOURNAL_WRITER_WINDOW_REQUIRED");
+        _typedMissingSidecarsLab = true;
+    }
+#endif
 
     private WindowsJournalReadLease(string databasePath, IWindowsHandleInformationReader information, IWindowsOpenedPathReader paths,
         bool writer = false)
@@ -56,10 +66,18 @@ public sealed partial class WindowsJournalReadLease : IDisposable
     // sharing; unlike the read window it deliberately does not pin WAL/SHM names SQLite may remove.
     internal static WindowsJournalReadLease OpenWriterDatabase(string ownedDataDirectory,
         IWindowsHandleInformationReader information, IWindowsOpenedPathReader paths, bool mayCreate,
-        CancellationToken token, out bool created)
+        CancellationToken token, out bool created) => OpenWriterDatabaseCore(ownedDataDirectory, information, paths,
+        mayCreate, requireNew: false, SqliteTransferJournal.DatabaseFileName, token, out created);
+
+    internal static WindowsJournalReadLease CreateNewFastStageDatabase(string ownedDataDirectory, CancellationToken token) =>
+        OpenWriterDatabaseCore(ownedDataDirectory, new WindowsHandleInformationReader(), new WindowsOpenedPathReader(),
+            mayCreate: true, requireNew: true, SqliteLengthOnlyStageLedger.DatabaseFileName, token, out _);
+
+    private static WindowsJournalReadLease OpenWriterDatabaseCore(string ownedDataDirectory, IWindowsHandleInformationReader information,
+        IWindowsOpenedPathReader paths, bool mayCreate, bool requireNew, string fileName, CancellationToken token, out bool created)
     {
         token.ThrowIfCancellationRequested();
-        List<string> chain = DatabaseChain(ownedDataDirectory);
+        List<string> chain = DatabaseChain(ownedDataDirectory, fileName);
         if (new DriveInfo(chain[0]).DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.Ram))
             throw new TransferJournalException("JOURNAL_WRITE_PATH_UNSUPPORTED");
         WindowsJournalReadLease lease = new(chain[^1], information, paths, writer: true);
@@ -91,6 +109,7 @@ public sealed partial class WindowsJournalReadLease : IDisposable
                 created = true;
             }
             lease.Hold(lease.DatabasePath, directory: false, file);
+            if (requireNew && !created) throw new TransferJournalException("FAST_STAGE_JOURNAL_ALREADY_EXISTS");
             lease.Validate();
             if (!created) RequireWalFileHeader(file);
             lease.CheckWriterSidecars(newDatabase: created);
@@ -100,13 +119,13 @@ public sealed partial class WindowsJournalReadLease : IDisposable
         catch { lease.Dispose(); throw; }
     }
 
-    private static List<string> DatabaseChain(string directory)
+    private static List<string> DatabaseChain(string directory, string fileName = SqliteTransferJournal.DatabaseFileName)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Journal namespace protection requires Windows.");
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         if (!Path.IsPathFullyQualified(directory) || directory.StartsWith("\\\\", StringComparison.Ordinal) || directory.Any(char.IsControl))
             throw new DomainException("JOURNAL_READ_PATH_UNSUPPORTED");
-        string database = WindowsCommitPathPolicy.ValidateFinalPath(Path.Combine(directory, SqliteTransferJournal.DatabaseFileName));
+        string database = WindowsCommitPathPolicy.ValidateFinalPath(Path.Combine(directory, fileName));
         if (database.Length > TransferManifest.MaximumPathCharacters || database.Length < 4 || !char.IsAsciiLetter(database[0])
             || database[1] != ':' || database[2] != '\\') throw new DomainException("JOURNAL_READ_PATH_UNSUPPORTED");
         List<string> chain = [database[..3]];
@@ -124,12 +143,44 @@ public sealed partial class WindowsJournalReadLease : IDisposable
     {
         token.ThrowIfCancellationRequested();
         if (!_writer || _main is not { } main) throw new InvalidOperationException("JOURNAL_WRITER_WINDOW_REQUIRED");
+#if FST_G4_JOURNAL_LAB
+        var timing = _fastPathTimingLab;
+        long mark = timing?.Start() ?? 0;
+#endif
         if (new DriveInfo(Path.GetPathRoot(DatabasePath)!).DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.Ram))
             throw new TransferJournalException("JOURNAL_WRITE_PATH_UNSUPPORTED");
+#if FST_G4_JOURNAL_LAB
+        timing?.Mark(FastJournalPathTimingLab.Part.DriveGate, ref mark);
+#endif
         Validate();
+#if FST_G4_JOURNAL_LAB
+        timing?.Mark(FastJournalPathTimingLab.Part.HeldHandles, ref mark);
+#endif
         RequireWalFileHeader(main.Handle);
+#if FST_G4_JOURNAL_LAB
+        timing?.Mark(FastJournalPathTimingLab.Part.WalHeader, ref mark);
+#endif
         CheckWriterSidecars(newDatabase: false);
+#if FST_G4_JOURNAL_LAB
+        timing?.Mark(FastJournalPathTimingLab.Part.Sidecars, ref mark);
+#endif
         token.ThrowIfCancellationRequested();
+    }
+
+    internal void RequireSingleLinkForFastStageJournal(bool freshEmptyRequired = false)
+    {
+        if (!_writer || _main is not { } main) throw new InvalidOperationException("JOURNAL_WRITER_WINDOW_REQUIRED");
+#if FST_G4_JOURNAL_LAB
+        var timing = _fastPathTimingLab;
+        long mark = timing?.Start() ?? 0;
+#endif
+        if (WindowsNativePublication.RequireOrdinarySingleLink(main.Handle, DatabasePath) != main.Opened.Identity)
+            throw new TransferJournalException("FAST_STAGE_JOURNAL_OBJECT_UNCONFIRMED");
+        if (freshEmptyRequired && RandomAccess.GetLength(main.Handle) != 0)
+            throw new TransferJournalException("FAST_STAGE_JOURNAL_NOT_EMPTY_ON_CREATE");
+#if FST_G4_JOURNAL_LAB
+        timing?.Mark(FastJournalPathTimingLab.Part.MainSingleLink, ref mark);
+#endif
     }
 
     private void Hold(string path, bool directory, SafeFileHandle handle)
@@ -166,8 +217,19 @@ public sealed partial class WindowsJournalReadLease : IDisposable
         {
             string path = DatabasePath + suffix;
             SafeFileHandle handle;
-            try { handle = WindowsReadPathNative.OpenExistingJournalSharedFile(path); }
-            catch (Exception exception) when (IsAbsent(exception)) { continue; }
+#if FST_G4_JOURNAL_LAB
+            if (_typedMissingSidecarsLab)
+            {
+                var opened = WindowsReadPathNative.OpenJournalSidecarIfPresentLab(path);
+                if (opened is null) continue;
+                handle = opened;
+            }
+            else
+#endif
+            {
+                try { handle = WindowsReadPathNative.OpenExistingJournalSharedFile(path); }
+                catch (Exception exception) when (IsAbsent(exception)) { continue; }
+            }
             using (handle)
             {
                 if (newDatabase || suffix == "-journal") throw new TransferJournalException("JOURNAL_WRITE_AUXILIARY_REFUSED");
@@ -277,9 +339,19 @@ public sealed partial class WindowsJournalReadLease : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         foreach (HeldObject held in _held)
         {
+#if FST_G4_JOURNAL_LAB
+            var timing = _fastPathTimingLab;
+            long mark = timing?.Start() ?? 0;
+#endif
             WindowsHandleInformation current = _information.Read(held.Handle); RequireOrdinary(current, held.Directory);
             if (current.Identity != held.Opened.Identity) throw new IOException("JOURNAL_READ_OBJECT_ID_CHANGED");
+#if FST_G4_JOURNAL_LAB
+            timing?.Mark(FastJournalPathTimingLab.Part.HeldIdentity, ref mark);
+#endif
             RequirePath(held.Handle, held.Path);
+#if FST_G4_JOURNAL_LAB
+            timing?.Mark(FastJournalPathTimingLab.Part.HeldOpenedPath, ref mark);
+#endif
         }
         if (!_writer) CaptureObservedSidecars();
     }

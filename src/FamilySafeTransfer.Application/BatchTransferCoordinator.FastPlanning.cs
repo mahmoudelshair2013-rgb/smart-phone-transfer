@@ -77,9 +77,34 @@ public sealed partial class BatchTransferCoordinator
         ArgumentNullException.ThrowIfNull(androidRoot);
         ArgumentNullException.ThrowIfNull(selection);
         if (_transport is not IAndroidSourceStampReader reader) throw new DomainException("FAST_SOURCE_METADATA_UNAVAILABLE");
+        var snapshot = await ObserveFastPlanCoreAsync(device, androidRoot, windowsRoot, selection, reader,
+            _transport.InventoryAsync, MaximumEntries, token).ConfigureAwait(false);
+#if FST_G4_JOURNAL_LAB
+        snapshot.BindLabSource(_transport);
+#endif
+        return snapshot;
+    }
+
+    /// <summary>Inventory and metadata only, capped before dispatch to any selected child.</summary>
+    public static async ValueTask<FastDownloadPlanningSnapshot> ObserveAdmittedFastDownloadPlanAsync(
+        FastDownloadAdmission admission, IFastSelectedPlanReader reader, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(admission);
+        ArgumentNullException.ThrowIfNull(reader);
+        var snapshot = await ObserveFastPlanCoreAsync(admission.Device, admission.SourceRoot, admission.WindowsRoot,
+            admission.Selected, reader, reader.InventoryAsync, FastCopyNameReview.MaximumEntries, token).ConfigureAwait(false);
+        admission.RequireObservedPlan(snapshot.Plan);
+        return snapshot;
+    }
+
+    private static async ValueTask<FastDownloadPlanningSnapshot> ObserveFastPlanCoreAsync(DeviceIdentity device,
+        CanonicalAndroidPath androidRoot, string windowsRoot, IReadOnlyList<AndroidDirectoryEntry> selection, IAndroidSourceStampReader reader,
+        Func<JobId, DeviceIdentity, CanonicalAndroidPath, CancellationToken, ValueTask<IReadOnlyList<AndroidDirectoryEntry>>> inventory,
+        int maximumEntries, CancellationToken token)
+    {
         token.ThrowIfCancellationRequested();
         EnsureLocalDirectory(windowsRoot, create: false);
-        if (selection.Count > MaximumEntries) throw new DomainException("FAST_SELECTION_LIMIT");
+        if (selection.Count > maximumEntries) throw new DomainException("FAST_SELECTION_LIMIT");
 
         JobId job = JobId.New();
         List<TransferEntry> entries = [];
@@ -97,7 +122,7 @@ public sealed partial class BatchTransferCoordinator
         while (pending.TryDequeue(out var item))
         {
             token.ThrowIfCancellationRequested();
-            EnsureEntryBudget(entries.Count);
+            if (entries.Count >= maximumEntries) throw new DomainException("FAST_INVENTORY_LIMIT");
             CanonicalAndroidPath path = item.Entry.Path;
             ValidatedRelativePath relative = WindowsPathPolicy.ValidateRelativePath(item.Relative);
             if (!sourcePaths.Add(path.Canonical) || !destinationKeys.Add(relative.ComparisonKey))
@@ -111,8 +136,8 @@ public sealed partial class BatchTransferCoordinator
                     break;
                 case AndroidDirectoryEntryKind.Directory:
                     entries.Add(new(path.Canonical, relative, TransferEntryKind.Directory, 0));
-                    IReadOnlyList<AndroidDirectoryEntry> children = await _transport.InventoryAsync(job, device, path, token).ConfigureAwait(false);
-                    if (children.Count > 100_000 || children.Count > MaximumEntries - entries.Count - pending.Count)
+                    IReadOnlyList<AndroidDirectoryEntry> children = await inventory(job, device, path, token).ConfigureAwait(false);
+                    if (children.Count > 100_000 || children.Count > maximumEntries - entries.Count - pending.Count)
                         throw new DomainException("FAST_INVENTORY_LIMIT");
                     foreach (AndroidDirectoryEntry child in children)
                     {
@@ -130,10 +155,6 @@ public sealed partial class BatchTransferCoordinator
         TransferPlan plan = TransferPlan.Create(job, TransferDirection.AndroidToWindows, OperationMode.Copy,
             VerificationPolicy.ExplicitSizeOnlyUnverified, Endpoint.ForAndroid(androidRoot, device), Endpoint.ForWindows(windowsRoot),
             FastPlanningCapabilities, entries);
-        FastDownloadPlanningSnapshot snapshot = new(plan, stamps);
-#if FST_G4_JOURNAL_LAB
-        snapshot.BindLabSource(_transport);
-#endif
-        return snapshot;
+        return new(plan, stamps);
     }
 }

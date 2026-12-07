@@ -32,15 +32,20 @@ Once the approved dependencies are in place, build the ordinary portable app fro
 ```powershell
 $project = 'src/FamilySafeTransfer.Desktop/FamilySafeTransfer.Desktop.csproj'
 $output = './portable-build'
+$readers = Join-Path (Get-Location).Path 'portable-selected-readers'
 $pathMap = '-p:PathMap=' + (Get-Location).Path + '=/_/source'
 if (Test-Path -LiteralPath $output) { throw 'Choose a new build output directory.' }
-dotnet restore $project --locked-mode -p:PortableSingleFile=true
+.\build\Build-AndroidSelectedReaders.ps1 -ClangPath $clang -OutputDirectory $readers
+$readerInput = "-p:FstSelectedReaderAssetRoot=$readers"
+dotnet restore $project --locked-mode -p:PortableSingleFile=true $readerInput
 if ($LASTEXITCODE -ne 0) { throw 'Locked restore failed.' }
-dotnet publish $project -c Release --no-restore -p:PortableSingleFile=true $pathMap -o $output
+dotnet publish $project -c Release --no-restore -p:PortableSingleFile=true $readerInput $pathMap -o $output
 if ($LASTEXITCODE -ne 0) { throw 'Portable build failed.' }
 ```
 
 The desktop project already selects Windows x64. Do not pass a global runtime override to the locked restore: it changes the runtime identities of the library projects. A reviewed local dependency feed can be supplied explicitly when building offline. The compiler path mapping avoids tying compilation inputs to a particular checkout location. A successful build alone is not a claim of bit-for-bit reproducibility or release acceptance.
+
+The reader build verifies the exact pinned files for all three phone ABIs before embedding. The generated ELF files are build inputs, not separate downloads for app users. Omitting the reader build and its property makes a verified-only build. Even with the readers, Fast copy from PC to Android is not available.
 
 Do not enable hardware or laboratory build options for the ordinary release. Tests that require a specific device, media or an isolated fault environment are not equivalent to routine local tests. Use only approved synthetic fixtures.
 

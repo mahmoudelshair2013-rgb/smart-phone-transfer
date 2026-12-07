@@ -12,12 +12,6 @@ public interface IFastDownloadExecutionSource : IAndroidTransport, IAndroidSourc
         CanonicalAndroidPath root, CanonicalAndroidPath file, long expectedLength, CancellationToken token);
 }
 
-public interface IFastDownloadPayload : IAsyncDisposable
-{
-    public Stream Content { get; }
-    public ValueTask RequireCompleteAsync(CancellationToken token);
-}
-
 public enum FastDownloadCollisionChoice { Stop = 1, SkipWithoutComparing = 2 }
 public enum FastDownloadLabOutcome { CompletedWithoutContentCheck = 1, CompletedWithSkips = 2, NeedsAttention = 3, Cancelled = 4 }
 public enum FastDownloadLabItemState { NotStarted = 0, DirectoryReady = 1, CopiedLengthChecked = 2, SkippedExistingUncompared = 3, Unconfirmed = 4 }

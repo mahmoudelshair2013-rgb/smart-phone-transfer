@@ -123,7 +123,8 @@ public sealed partial class MainWindow
             await File.WriteAllTextAsync(Path.Combine(output, "result.json"), JsonSerializer.Serialize(new
             {
                 Status = "PASS", SyntheticOnly = true, PhoneProcessesStarted = false, Captures = captures,
-                ComparedRows = G3FixtureRows, LastPageRows = 5, FooterCases = 20, FooterCaptures = 8, ProgressLayoutStable = true,
+                ComparedRows = G3FixtureRows, LastPageRows = 5, FooterCaptures = 8, ProgressLayoutStable = true,
+                StrictAndFastNumericProgressPassed = true, UnknownAndFinalizationStatesPassed = true,
                 DefaultSummaryAndDetailsPassed = true, ExtendedProgressAndHeaderAlignmentPassed = true,
                 HistoryReadHadNoPayloadOrJournalChanges = true,
                 Qualification = "App-owned WinUI render and control state checks. No human input, USB, or portable release.",
@@ -163,37 +164,74 @@ public sealed partial class MainWindow
         BatchTransferProgress sample = new("Transfer", 20, 205, "ملف اصطناعي طويل لاختبار النص 😀.bin", 25)
         {
             HandledEntries = 20, PlannedEntries = 205, JobPercentage = 4.7,
+            Payload = new(1234, 3000, 0),
             CurrentFilePlannedBytes = 400, CurrentStagedBytes = 100, CurrentFileRate = new(50, TimeSpan.FromSeconds(6)),
         };
         PresentTransferProgress(sample); RootGrid.UpdateLayout();
         CheckStableLayout();
-        if (OperationProgressBar.Visibility != Visibility.Visible || OperationProgressBar.IsIndeterminate || OperationPercentageText.Text != "المهمة: 4%"
-            || !FileProgressStateText.Text.Contains("25%", StringComparison.Ordinal) || !FileProgressText.Text.Contains("≈", StringComparison.Ordinal)
-            || FileProgressNameText.Text != sample.CurrentPath)
+        if (OperationProgressBar.Visibility != Visibility.Visible || OperationProgressBar.IsIndeterminate || OperationPercentageText.Text != "النسخ: 9%"
+            || Math.Abs(OperationProgressBar.Value - 20 * 100d / 205) > 0.01
+            || !FileProgressNameText.Text.Contains("25%", StringComparison.Ordinal) || !FileProgressNameText.Text.Contains("≈", StringComparison.Ordinal)
+            || !FileProgressNameText.Text.Contains("\u2068" + sample.CurrentPath + "\u2069", StringComparison.Ordinal)
+            || !FileProgressNameText.Text.Contains("\u206650 B/s\u2069", StringComparison.Ordinal)
+            || !OperationDetailText.Text.Contains("حمولة نسخ مقاسة", StringComparison.Ordinal)
+            || !OperationDetailText.Text.Contains("المهمة: 4%", StringComparison.Ordinal))
             throw new IOException("SYNTHETIC_G3_MEASURED_FOOTER");
         CheckWideProgressTrack();
         CheckG3FooterBounds();
         await CaptureG3FooterAsync(Path.Combine(output, prefix + "-copy-progress.png"));
-        PresentTransferProgress(sample with { JobPercentage = null, Percentage = null, CurrentFileRate = null, CurrentStagedBytes = null,
+        PresentTransferProgress(sample with { JobPercentage = null, PlannedEntries = null, Percentage = null, CurrentFileRate = null, CurrentStagedBytes = null,
             CurrentPath = "Long-Mixed-Synthetic-اختبار-" + new string('x', 230) + ".bin" });
         RootGrid.UpdateLayout();
         CheckStableLayout();
         if (OperationProgressBar.Visibility != Visibility.Visible || !OperationProgressBar.IsIndeterminate
-            || FileProgressStateText.Text != "الملف: غير مقاس"
-            || OperationPercentageText.Text != "لم تُحسب النسبة بعد" || !FileProgressText.Text.Contains("غير متاح", StringComparison.Ordinal))
+            || !FileProgressNameText.Text.StartsWith("جارٍ نسخ:", StringComparison.Ordinal)
+            || OperationPercentageText.Text != "النسخ" || FileProgressNameText.Text.Contains("≈", StringComparison.Ordinal))
             throw new IOException("SYNTHETIC_G3_UNKNOWN_FOOTER");
         CheckWideProgressTrack();
         CheckG3FooterBounds();
         await CaptureG3FooterAsync(Path.Combine(output, prefix + "-unmeasured-progress.png"));
-        PresentTransferProgress(sample with { Phase = "FinalAudit", JobPercentage = 100 });
+        PresentTransferProgress(sample with { Phase = "FinalAudit", CompletedFiles = 205, JobPercentage = 100 });
         RootGrid.UpdateLayout();
         CheckStableLayout();
-        if (OperationPercentageText.Text != "المهمة: 99%" || FileProgressStateText.Text != "فحص الملف"
+        if (OperationPercentageText.Text != "التدقيق: 99%" || OperationProgressBar.Value != 99
+            || !FileProgressNameText.Text.StartsWith("جارٍ التحقق من:", StringComparison.Ordinal)
             || !OperationDetailText.Text.Contains("التدقيق النهائي", StringComparison.Ordinal))
             throw new IOException("SYNTHETIC_G3_AUDIT_BEFORE_COMPLETION");
         SetJobProgress(100, verified: true);
         CheckStableLayout();
         if (OperationPercentageText.Text != "المهمة: 100%") throw new IOException("SYNTHETIC_G3_TERMINAL_FOOTER");
+
+        PresentTransferProgress(sample with { Phase = "VerifySource", HandledEntries = 5, PlannedEntries = 6,
+            JobPercentage = 35, Payload = new(0, 3000, 2600) });
+        CheckStableLayout();
+        if (OperationPercentageText.Text != "النسخ: 83%" || !OperationDetailText.Text.Contains("المهمة: 35%", StringComparison.Ordinal)
+            || FileProgressNameText.Text.Contains('%')) throw new IOException("SYNTHETIC_G3_MATCHED_WITHOUT_NEW_BYTES");
+
+        PresentSelectedFastProgress(new(0, 0, "Synthetic.bin", 512, 256, false), 1, 512);
+        CheckStableLayout();
+        if (OperationPercentageText.Text != "السريع: 50%" || OperationProgressBar.Value != 50
+            || !FileProgressNameText.Text.Contains("50%", StringComparison.Ordinal)
+            || !OperationStageText.Text.Contains("فحص الطول فقط", StringComparison.Ordinal))
+            throw new IOException("SYNTHETIC_G3_FAST_PARTIAL_PCT");
+        PresentSelectedFastProgress(new(1, 0, null, 0, 0, false), 2, 0);
+        if (OperationPercentageText.Text != "السريع: 50%") throw new IOException("SYNTHETIC_G3_FAST_EMPTY_FILE_COUNTER");
+        PresentSelectedFastProgress(new(1, 512, null, 0, 0, true), 1, 512);
+        CheckStableLayout();
+        if (OperationPercentageText.Text != "السريع: 99%" || !OperationStageText.Text.Contains("حفظ النتيجة", StringComparison.Ordinal))
+            throw new IOException("SYNTHETIC_G3_FAST_NOT_YET_COMPLETE");
+        ShowSelectedFastCompletionProgress();
+        if (OperationPercentageText.Text != "السريع: 100%") throw new IOException("SYNTHETIC_G3_FAST_TERMINAL_FOOTER");
+
+        SetLanguage(InterfaceLanguage.English);
+        try
+        {
+            PresentTransferProgress(sample with { Phase = "FinalAudit", CompletedFiles = 100 });
+            if (OperationPercentageText.Text != "Audit: 48%") throw new IOException("SYNTHETIC_G3_ENGLISH_AUDIT_PCT");
+            PresentSelectedFastProgress(new(0, 0, "Synthetic.bin", 512, 256, false), 1, 512);
+            if (OperationPercentageText.Text != "Fast: 50%") throw new IOException("SYNTHETIC_G3_ENGLISH_FAST_PCT");
+        }
+        finally { SetLanguage(InterfaceLanguage.Arabic); }
         HideJobProgress();
         HideFileProgress();
         if (OperationMeter.Visibility != Visibility.Collapsed || FileProgressRow.Visibility != Visibility.Collapsed
@@ -236,7 +274,7 @@ public sealed partial class MainWindow
     private void CheckG3FooterBounds()
     {
         foreach (FrameworkElement element in new FrameworkElement[] { OperationMeter, OperationPercentageText, OperationProgressBar,
-            FileProgressStateText, FileProgressText, FileProgressNameText, CancelTransferButton })
+            FileProgressNameText, CancelTransferButton })
         {
             if (!IsVisibleInTree(element)) continue;
             var rect = element.TransformToVisual(RootGrid).TransformBounds(new(0, 0, element.ActualWidth, element.ActualHeight));

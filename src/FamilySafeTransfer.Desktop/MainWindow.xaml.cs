@@ -152,9 +152,6 @@ public sealed partial class MainWindow : Window
         AndroidCardContent.RowSpacing = WindowsCardContent.RowSpacing = shortWindow ? 4 : 8;
         OperationFooter.Padding = shortWindow ? new Thickness(12, 4, 12, 4) : new Thickness(20, 10, 20, 10);
         OperationFooterGrid.RowSpacing = shortWindow ? 2 : 6;
-        bool compactProgress = shortWindow || readingWidth < 640;
-        FileMetricsColumn.Width = compactProgress ? new GridLength(0) : new GridLength(3, GridUnitType.Star);
-        FileProgressText.Visibility = compactProgress ? Visibility.Collapsed : Visibility.Visible;
         BrandTitle.FontSize = width < 480 && allowance == 1 ? 13 : 14;
         UpdateTitleBarInsets();
     }

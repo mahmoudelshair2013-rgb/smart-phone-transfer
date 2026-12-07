@@ -7,7 +7,7 @@
 typedef unsigned long usize;
 typedef long isize;
 
-#if defined(__wasm__) && defined(FST_FAST_UPLOAD_STAGE_WASM_MODEL)
+#if defined(__wasm__) && (defined(FST_FAST_UPLOAD_STAGE_WASM_MODEL) || defined(FST_FAST_SOURCE_READ_WASM_MODEL))
 /* Compile the actual command and path checks against deterministic imports;
  * never part of a Linux/Android binary. The model uses x64 stat offsets for
  * unrelated legacy commands; the upload path uses the stable statx layout. */
@@ -194,6 +194,7 @@ static void close_fd(isize fd)
 
 /* The root is an OS-controlled shared-storage alias. Every user-controlled
  * descendant is traversed through a directory handle and never follows links. */
+#ifndef FST_FAST_SOURCE_READ_LAB
 static isize open_directory(const char *path)
 {
     if (!valid_path(path)) return -22;
@@ -216,12 +217,19 @@ static isize open_directory(const char *path)
     }
     return fd;
 }
+#endif
 
 static int hex(char value)
 {
     return (value >= '0' && value <= '9') || (value >= 'a' && value <= 'f');
 }
 
+#if defined(FST_FAST_SELECTED_READER_CANDIDATE) && (!defined(FST_FAST_SOURCE_READ_LAB) || !defined(FST_FAST_SOURCE_DIRECTORY_LAB))
+#error The selected reader is a separate read-only candidate.
+#endif
+#ifdef FST_FAST_SOURCE_READ_LAB
+#include "fast_source_read_lab.h"
+#else
 static int owned_stage(const char *name)
 {
     if (length(name) != 81 || !prefix(name, ".fst-stage-") || name[43] != '-' || !equal(name + 76, ".part")) return 0;
@@ -474,12 +482,18 @@ __attribute__((noreturn)) void fst_main(unsigned long *stack)
         char stage[4096];
         if (decode(argv[2], stage)) status = stream_stage_lab(stage, argv + 3);
     }
+    else if (argc == 8 && equal(argv[1], "--publish-stage-lab"))
+    {
+        char stage[4096], final[4096];
+        if (decode(argv[2], stage) && decode(argv[3], final)) status = publish_stage_lab(stage, final, argv + 4);
+    }
 #endif
     syscall6(NR_EXIT, status, 0, 0, 0, 0, 0);
     __builtin_unreachable();
 }
+#endif
 
-#if defined(__wasm__) && defined(FST_FAST_UPLOAD_STAGE_WASM_MODEL)
+#if defined(__wasm__) && (defined(FST_FAST_UPLOAD_STAGE_WASM_MODEL) || defined(FST_FAST_SOURCE_READ_WASM_MODEL))
 /* The harness invokes fst_main with its own synthetic argument vector. */
 #elif defined(__aarch64__)
 __asm__(".text\n.global _start\n_start:\nmov x0, sp\nbl fst_main\n");

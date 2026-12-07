@@ -41,10 +41,29 @@ public sealed partial class MainWindow
         bool executed = false;
         try
         {
-            CopyModeOffer offer = CopyModeOffer.Ordinary(direction);
+            SelectedUsbSession expected = _devices.CurrentSession ?? throw new InvalidOperationException("USB_SESSION_NOT_READY");
+            if (!string.Equals(_displayedSerial, expected.Device.Serial, StringComparison.Ordinal))
+                throw new DomainException("The displayed selection no longer belongs to the leased USB phone.");
+            CopyModeOffer offer = CopyModeOffer.ForSelectedRead(direction, direction == TransferDirection.AndroidToWindows
+                && CanOfferSelectedFastRead(expected, windowsRoot, androidSelection));
+            if (offer.CanSelectLengthOnly)
+            {
+                VerificationPolicy? choice = await ChooseSelectedCopyModeAsync(offer, token);
+                if (choice is null)
+                {
+                    ShowStatus(P("أُلغيت المراجعة", "Review canceled"), P("لم يبدأ النسخ.", "Copying did not start."));
+                    return;
+                }
+                if (choice == VerificationPolicy.ExplicitSizeOnlyUnverified)
+                {
+                    await RunSelectedFastCopyAsync(offer, expected, androidRoot, windowsRoot, androidSelection,
+                        () => { _lastReport = null; _lastReportPath = null; _lastSelectedFastCopy = null; executed = true; }, token);
+                    return;
+                }
+            }
             using IDisposable lease = await _devices.AcquireOperationLeaseAsync(token);
             SelectedUsbSession session = _devices.CurrentSession ?? throw new InvalidOperationException("USB_SESSION_NOT_READY");
-            if (!string.Equals(_displayedSerial, session.Device.Serial, StringComparison.Ordinal))
+            if (!ReferenceEquals(expected, session) || !string.Equals(_displayedSerial, session.Device.Serial, StringComparison.Ordinal))
                 throw new DomainException("The displayed selection no longer belongs to the leased USB phone.");
             using IDisposable? heldDestination = direction == TransferDirection.AndroidToWindows
                 ? await Task.Run(() => WindowsTransferDestinationScope.Hold(windowsRoot, _devices.BlockUsbForUnconfirmedDestination), token) : null;
@@ -88,6 +107,7 @@ public sealed partial class MainWindow
             // A newly approved attempt must not display the previous attempt's report on an early failure.
             _lastReport = null;
             _lastReportPath = null;
+            _lastSelectedFastCopy = null;
             executed = true;
             BatchTransferResult result = await Task.Run(async () => await coordinator.ExecuteAsync(batch, progress, token), CancellationToken.None);
             progress.Dispose();
@@ -119,7 +139,7 @@ public sealed partial class MainWindow
         catch (OperationCanceledException)
         {
             ShowStatus(executed ? P("أُلغيت المهمة", "Job canceled") : P("أُلغيت المراجعة", "Review canceled"),
-                executed ? P("لا تُعد الملفات الجزئية متحققة. راجع التقرير لحالة العناصر إن كان متاحًا.", "Partial files are not verified. If available, open the report for item results.")
+                executed ? BatchReportDialog.CopyCanceledPhrase
                          : P("لم يبدأ نسخ ملفات الاختيار.", "Copying the selected files did not start."));
         }
         catch (Exception exception) when (IsExpected(exception) || exception is InvalidDataException)
@@ -138,9 +158,10 @@ public sealed partial class MainWindow
         finally
         {
             _transferInProgress = false;
-            if (!executed || _lastReport?.Outcome != JobOutcome.Verified) HideJobProgress();
+            FooterFileSlot.Height = new GridLength(0);
             HideFileProgress();
-            if (_lastReport is not null) ReportButton.Visibility = Visibility.Visible;
+            if (!executed || (_lastReport?.Outcome != JobOutcome.Verified && _lastSelectedFastCopy is null)) HideJobProgress();
+            if (_lastReport is not null || _lastSelectedFastCopy is not null) ReportButton.Visibility = Visibility.Visible;
             CancelTransferButton.Visibility = Visibility.Collapsed;
             _transferCancellation.Dispose(); _transferCancellation = null;
             UpdateActions();
@@ -161,25 +182,39 @@ public sealed partial class MainWindow
             "ReviewConflicts" => L($"مراجعة أسماء الوجهة • {progress.CompletedFiles:N0}/{progress.TotalFiles:N0}", $"Reviewing destination names • {progress.CompletedFiles:N0}/{progress.TotalFiles:N0}"),
             "PrepareDirectories" => L("تهيئة المجلدات في الوجهة", "Preparing destination folders"),
             "VerifySource" => L("التحقق من المصدر قبل النسخ", "Checking the source before copying"),
-            "Transfer" => L("نسخ الملف الحالي إلى المرحلة المؤقتة", "Copying the current file to staging"),
+            "Transfer" => L("نسخ الملف إلى نسخة مؤقتة", "Copying to a staged file"),
             "VerifyStage" => L("مقارنة SHA-256 للنسخة المؤقتة والمصدر", "Checking the staged copy against the source (SHA-256)"),
 #if FST_FAST_COPY_MAIN_WINDOW_LAB
             "FastLengthCheck" => L("فحص الطول والاتصال قبل النشر — بدون SHA-256", "Checking length and connection before publishing — no SHA-256"),
             "FastFinalReview" => L("مراجعة أسماء الملفات ونتائج فحص الطول", "Reviewing file names and length-check results"),
 #endif
-            "FinalAudit" => L("التدقيق النهائي للمصدر والوجهة", "Final audit of source and destination"),
-            "AuditScope" => L("مراجعة نطاق المجلدات لرصد أي إضافة أو حذف أو إعادة تسمية", "Checking the source for added, removed or renamed entries"),
+            "FinalAudit" => L("انتهت معالجة النسخ — جارٍ التدقيق النهائي", "Copy processing finished — final audit in progress"),
+            "AuditScope" => L("التدقيق النهائي — مراجعة نطاق المصدر", "Final audit — checking source scope"),
             "SealAudit" => L("حفظ الدليل النهائي للمهمة محليًا", "Saving the final job evidence locally"),
             "Completed" => L("اكتمل التحقق النهائي", "Final verification complete"),
             _ => L("مراجعة نتائج المهمة", "Reviewing job results"),
         };
         ToolTipService.SetToolTip(OperationStageText, OperationStageText.Text);
+        string phase = progress.Phase;
         string file = Path.GetFileName(progress.CurrentPath);
-        string detail = progress.Phase == "FinalAudit"
-            ? L($"فُحص {progress.CompletedFiles:N0} من {progress.TotalFiles:N0} عنصر في التدقيق النهائي.", $"Final audit checked {progress.CompletedFiles:N0} of {progress.TotalFiles:N0} items.")
-            : progress.PlannedEntries is int entries
-                ? L($"عولج {progress.HandledEntries:N0} من {entries:N0} عنصر في خطة النسخ.", $"Processed {progress.HandledEntries:N0} of {entries:N0} items in the copy plan.")
-                : file;
+        bool audit = phase == "FinalAudit";
+        bool copy = phase is "PrepareDirectories" or "VerifySource" or "Transfer" or "VerifyStage";
+        string detail = audit
+            ? L($"تمت مراجعة {progress.CompletedFiles:N0} من {progress.TotalFiles:N0} عنصر في التدقيق النهائي.", $"Final audit: {progress.CompletedFiles:N0} of {progress.TotalFiles:N0} items checked.")
+            : copy && progress.PlannedEntries is int entries
+                ? L($"عولج {progress.HandledEntries:N0} من {entries:N0} عنصر في مرحلة النسخ.", $"Copy phase: {progress.HandledEntries:N0} of {entries:N0} items processed.")
+                : "";
+        if (copy && progress.Payload is { } measuredPayload)
+        {
+            string size = LeftToRightText(BatchSizeText.Format(measuredPayload.ObservedPayloadBytes));
+            string payloadText = L($"حمولة نسخ مقاسة: {size}", $"Measured copy payload: {size}");
+            detail = detail.Length == 0 ? payloadText : detail + " · " + payloadText;
+        }
+        if (progress.JobPercentage is double job && double.IsFinite(job))
+        {
+            string overall = L($"المهمة: {PercentageText(Math.Clamp(job, 0, 99))}", $"Job: {PercentageText(Math.Clamp(job, 0, 99))}");
+            detail = detail.Length == 0 ? overall : detail + " · " + overall;
+        }
         OperationDetailText.Text = detail;
         ToolTipService.SetToolTip(OperationProgressBar, detail);
         ToolTipService.SetToolTip(OperationDetailText, progress.Payload is { } payload
@@ -188,49 +223,58 @@ public sealed partial class MainWindow
         if (_fastMainLengthOnlyActive) SetJobProgress(activityOnly: true);
         else
 #endif
-            SetJobProgress(progress.JobPercentage);
+        if (audit)
+            SetJobProgress(PhasePercentage(progress.CompletedFiles, progress.TotalFiles), phaseLabel: L("التدقيق", "Audit"));
+        else if (copy)
+            SetJobProgress(PhasePercentage(progress.HandledEntries, progress.PlannedEntries), phaseLabel: L("النسخ", "Copy"));
+        else
+            SetJobProgress(activityOnly: true, phaseLabel: phase is "AuditScope" or "SealAudit" ? L("التدقيق", "Audit") : null);
 
-        bool copyingFile = progress.Phase == "Transfer";
-        bool showingFile = !string.IsNullOrEmpty(file) && progress.Phase is "Transfer" or "VerifySource" or "VerifyStage" or "FinalAudit";
+        bool copyingFile = phase == "Transfer";
+        bool showingFile = !string.IsNullOrEmpty(file) && phase is "Transfer" or "VerifySource" or "VerifyStage" or "FinalAudit";
         if (!showingFile) { HideFileProgress(); return; }
         double? measuredFile = copyingFile && progress.Percentage is double percent && double.IsFinite(percent)
             ? Math.Clamp(percent, 0, 100) : null;
-        FooterFileColumn.Width = new GridLength(3, GridUnitType.Star);
         FileProgressRow.Visibility = Visibility.Visible;
-        FileProgressStateText.Text = measuredFile is double filePercentage
-            ? L($"الملف: {LeftToRightText($"{(int)filePercentage}%")}", $"File: {(int)filePercentage}%")
-            : copyingFile ? L("الملف: غير مقاس", "File: not measured") : L("فحص الملف", "Checking file");
-        string fileDetail = copyingFile
-            ? progress.CurrentStagedBytes is long staged && progress.CurrentFilePlannedBytes is long total
-                ? L($"الملف: {LeftToRightText($"{BatchSizeText.Format(staged)} / {BatchSizeText.Format(total)}")}", $"File: {LeftToRightText($"{BatchSizeText.Format(staged)} / {BatchSizeText.Format(total)}")}") : L("حجم النسخة المؤقتة غير مقاس", "Staged size not measured")
-            : L("يُفحص الآن", "Checking now");
-        if (copyingFile)
-            fileDetail += progress.CurrentFileRate is { } rate
-                ? L($" • {LeftToRightText(BatchSizeText.Format((decimal)rate.BytesPerSecond))} في الثانية • متبقي للملف ≈ {FormatRemaining(rate.EstimatedRemaining)}", $" • {LeftToRightText(BatchSizeText.Format((decimal)rate.BytesPerSecond))} per second • File time left ≈ {FormatRemaining(rate.EstimatedRemaining)}")
-                : L(" • تقدير الوقت غير متاح", " • Time estimate unavailable");
-        FileProgressText.Text = fileDetail;
-        FileProgressNameText.Text = file;
-        ToolTipService.SetToolTip(FileProgressText, fileDetail);
-        ToolTipService.SetToolTip(FileProgressStateText, fileDetail);
-        ToolTipService.SetToolTip(FileProgressNameText, file + "\n" + fileDetail);
+        string isolatedName = "\u2068" + file + "\u2069";
+        string fileLine = copyingFile ? L($"جارٍ نسخ: {isolatedName}", $"Copying: {isolatedName}")
+            : L($"جارٍ التحقق من: {isolatedName}", $"Checking: {isolatedName}");
+        if (measuredFile is double filePercentage)
+            fileLine += $" · {LeftToRightText($"{(int)filePercentage}%")}";
+        if (copyingFile && progress.CurrentStagedBytes is long staged && progress.CurrentFilePlannedBytes is long total)
+            fileLine += $" · {LeftToRightText($"{BatchSizeText.Format(staged)} / {BatchSizeText.Format(total)}")}";
+        if (copyingFile && progress.CurrentFileRate is { } rate)
+        {
+            string speed = LeftToRightText($"{BatchSizeText.Format((decimal)rate.BytesPerSecond)}/s");
+            fileLine += L($" · {speed} · متبقي للملف ≈ {FormatRemaining(rate.EstimatedRemaining)}",
+                $" · {speed} · File time left ≈ {FormatRemaining(rate.EstimatedRemaining)}");
+        }
+        FileProgressNameText.Text = fileLine;
+        ToolTipService.SetToolTip(FileProgressNameText, fileLine);
     }
 
     // Isolate Latin unit labels and numeric ranges embedded in the Arabic progress sentence.
     private static string LeftToRightText(string value) => "\u2066" + value + "\u2069";
 
-    private void SetJobProgress(double? percentage = null, bool verified = false, bool activityOnly = false)
+    private static double? PhasePercentage(long processed, long? count) =>
+        count is > 0 && processed >= 0 && processed <= count ? processed * 100d / count.Value : null;
+
+    private static string PercentageText(double percentage) => $"{(int)percentage}%";
+
+    private void SetJobProgress(double? percentage = null, bool verified = false, bool activityOnly = false, string? phaseLabel = null,
+        bool lengthOnlyCompleted = false)
     {
-        double? measured = verified ? 100 : percentage is double value && double.IsFinite(value)
+        double? measured = verified || lengthOnlyCompleted ? 100 : percentage is double value && double.IsFinite(value)
             ? Math.Clamp(value, 0, 99) : null;
-        OperationMeterRow.Height = GridLength.Auto;
-        OperationMeterRow.MinHeight = 20;
+        OperationMeterRow.Height = new GridLength(20);
+        FooterFileSlot.Height = _transferInProgress && !_recoveryInProgress ? new GridLength(20) : new GridLength(0);
         OperationMeter.Visibility = Visibility.Visible;
         OperationProgressBar.Visibility = Visibility.Visible;
         OperationProgressBar.IsIndeterminate = !measured.HasValue;
         OperationProgressBar.Value = measured ?? 0;
         OperationPercentageText.Text = measured is double percent
-            ? L($"المهمة: {(int)percent}%", $"Job: {(int)percent}%")
-            : activityOnly ? L("العملية جارية", "In progress") : L("لم تُحسب النسبة بعد", "Progress not calculated yet");
+            ? $"{phaseLabel ?? L("المهمة", "Job")}: {PercentageText(percent)}"
+            : phaseLabel ?? (activityOnly ? L("العملية جارية", "In progress") : L("لم تُحسب النسبة بعد", "Progress not calculated yet"));
     }
 
     private void HideJobProgress()
@@ -238,6 +282,7 @@ public sealed partial class MainWindow
         OperationMeter.Visibility = OperationProgressBar.Visibility = Visibility.Collapsed;
         OperationMeterRow.MinHeight = 0;
         OperationMeterRow.Height = new GridLength(0);
+        FooterFileSlot.Height = new GridLength(0);
         OperationProgressBar.IsIndeterminate = false;
         OperationProgressBar.Value = 0;
         OperationPercentageText.Text = "";
@@ -250,8 +295,8 @@ public sealed partial class MainWindow
     private void HideFileProgress()
     {
         FileProgressRow.Visibility = Visibility.Collapsed;
-        FooterFileColumn.Width = new GridLength(0);
-        FileProgressStateText.Text = FileProgressNameText.Text = FileProgressText.Text = "";
+        FileProgressNameText.Text = "";
+        ToolTipService.SetToolTip(FileProgressNameText, null);
     }
 
     private async void OnReportClicked(object sender, RoutedEventArgs e)
@@ -259,8 +304,14 @@ public sealed partial class MainWindow
 #if FST_FAST_COPY_MAIN_WINDOW_LAB
         if (UseFastMainWindowLab) { await OpenFastMainWindowReportAsync(); return; }
 #endif
-        if (_closed || _transferInProgress || _dialogOpen || _lastReport is not { } report) return;
-        try { await ShowRecoveryDialogAsync(new BatchReportDialog(RootGrid.XamlRoot, report, _lastReportPath), _lifetimeCancellation.Token); }
+        if (_closed || _transferInProgress || _dialogOpen) return;
+        try
+        {
+            if (_lastSelectedFastCopy is { } fast)
+                await ShowRecoveryDialogAsync(CreateSelectedFastReportDialog(fast), _lifetimeCancellation.Token);
+            else if (_lastReport is { } report)
+                await ShowRecoveryDialogAsync(new BatchReportDialog(RootGrid.XamlRoot, report, _lastReportPath), _lifetimeCancellation.Token);
+        }
         catch (OperationCanceledException) when (_closed) { }
     }
 

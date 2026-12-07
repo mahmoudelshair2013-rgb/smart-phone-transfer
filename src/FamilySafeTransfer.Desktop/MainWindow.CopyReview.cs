@@ -19,7 +19,14 @@ public sealed partial class MainWindow
         {
             token.ThrowIfCancellationRequested();
             (ContentDialog preview, CheckBox? exclusiveApproval) = CreateCopyPlanPreview(batch, review, selected);
-            ContentDialogResult choice = await ShowRecoveryDialogAsync(preview, token);
+            ContentDialogResult choice;
+            try { choice = await ShowRecoveryDialogAsync(preview, token); }
+            finally
+            {
+                if (preview.Content is ScrollViewer { Content: StackPanel body }
+                    && body.Children.OfType<Expander>().FirstOrDefault()?.Content is CopyPlanPathsView paths)
+                    await paths.FinishSearchAsync();
+            }
             if (choice == ContentDialogResult.Primary)
                 return exclusiveApproval?.IsChecked == true
                     ? BatchTransferCoordinator.WithExplicitExclusivePublication(batch) : batch;
@@ -43,8 +50,9 @@ public sealed partial class MainWindow
     {
         const int previewLimit = 12;
         TransferPlan plan = batch.Plan;
-        CopyModeOffer.Ordinary(plan.Direction).RequireApprovedPlan(VerificationPolicy.StrictSha256, plan);
-        bool download = plan.Direction == TransferDirection.AndroidToWindows;
+        CopyModeOffer offer = CopyModeOffer.Ordinary(plan.Direction);
+        offer.RequireApprovedPlan(offer.Default, plan);
+        bool download = offer.Direction == TransferDirection.AndroidToWindows;
         DeviceIdentity device = (download ? plan.Source : plan.Destination).Device
             ?? throw new DomainException("COPY_PREVIEW_DEVICE_MISSING");
         StackPanel content = new() { Spacing = 10 };
@@ -52,8 +60,11 @@ public sealed partial class MainWindow
         AddCopyReviewSection(content, download ? L("المصدر · الهاتف", "Source · Phone") : L("المصدر · هذا الكمبيوتر", "Source · This PC"), CopyReviewPath(plan.Source.Root));
         AddCopyReviewSection(content, download ? L("الوجهة · هذا الكمبيوتر", "Destination · This PC") : L("الوجهة · الهاتف", "Destination · Phone"), CopyReviewPath(plan.Destination.Root));
         content.Children.Add(CopyReviewText(L($"{batch.TotalFiles:N0} ملف • {batch.TotalDirectories:N0} مجلد • {BatchSizeText.Format(batch.TotalBytes)}", $"{batch.TotalFiles:N0} files • {batch.TotalDirectories:N0} folders • {BatchSizeText.Format(batch.TotalBytes)}")));
-        AddCopyReviewSection(content, L("النسخ الموثّق · SHA-256", "Verified copy · SHA-256"), CopyReviewText(
+        AddCopyReviewSection(content, CopyModeLabel(offer.Default), CopyReviewText(
             L("إذا وُجد ملف بالاسم والمسار نفسيهما، نقارن الحجم وبصمة المحتوى. المطابق لا يُنسخ من جديد؛ والمختلف لا يُستبدل. يمكنك الاحتفاظ بالنسختين باسم جديد. لا حذف للأصول.", "If a file already exists at the same path, we compare its size and content hash. Matches are not copied again. Differences are never overwritten; you can keep both under different names. Originals are kept.")));
+        if (!download)
+            content.Children.Add(CopyReviewText(L("النسخ السريع إلى الهاتف غير متاح؛ يتطلب نشر الملف كاملًا دون استبدال الموجود.",
+                "Fast copy to phone isn't available; it requires publishing a complete file without replacing an existing one.")));
 
         if (review is not null)
             AddCopyReviewSection(content, L("مراجعة الأسماء", "Review names"), CopyReviewText(review.Conflicts.Count == 0
@@ -69,15 +80,19 @@ public sealed partial class MainWindow
         CheckBox? exclusiveApproval = null;
         if (!download)
         {
-            AddCopyReviewSection(content, L("كيف يظهر الملف على الهاتف؟", "When will the file appear on the phone?"), CopyReviewText(
-                L("افتراضيًا يظهر بالاسم النهائي بعد اكتمال النسخ والتحقق. إذا لم يدعم التخزين هذه الطريقة، يتوقف النسخ ولا يبدّلها تلقائيًا.", "By default, the final name appears after copying and verification. If storage does not support this, the copy stops rather than changing policy automatically.")));
+            AddCopyReviewSection(content, L("الافتراضي: يظهر الاسم النهائي بعد التحقق", "Default: show the final name after verification"), CopyReviewText(
+                L("يتحقق التطبيق من النسخة المؤقتة قبل إظهارها بالاسم النهائي، دون استبدال أي ملف. إذا لم تدعم الوجهة ذلك، لا يبدأ نسخ الملفات المختارة، ولا يُفعّل الإنشاء الحصري تلقائيًا.",
+                    "The app verifies the staged copy before making it visible under its final name, without replacing any file. If the destination does not support this, copying the selected files won't start. Exclusive creation is never enabled automatically.")));
+            string exclusiveConsent = L(
+                "أوافق على الإنشاء الحصري لهذه المهمة فقط، دون استبدال. يظهر الملف بالاسم النهائي أثناء الكتابة؛ قد يبقى ناقصًا إذا انقطع الاتصال قبل اكتمال التحقق.",
+                "Allow exclusive creation for this job only, without replacing files. The final name is visible during writing; a disconnect before verification completes can leave an incomplete file.");
             exclusiveApproval = new CheckBox
             {
                 Name = "CopyReviewExclusiveApproval",
                 IsChecked = false,
-                Content = CopyReviewText(L("أوافق لهذه المهمة فقط على الإنشاء الحصري. الملف يظهر أثناء الكتابة؛ لو انقطع الاتصال قد يبقى ملف غير مكتمل. لا استبدال.", "Allow exclusive creation for this job only. The file appears as it is written. A disconnection may leave an incomplete file. Existing files are not replaced.")),
+                Content = CopyReviewText(exclusiveConsent),
             };
-            AutomationProperties.SetName(exclusiveApproval, L("أوافق على الإنشاء الحصري لهذه المهمة فقط؛ الانقطاع قد يترك ملفًا غير مكتمل.", "Allow exclusive creation for this job only. A disconnection may leave an incomplete file."));
+            AutomationProperties.SetName(exclusiveApproval, exclusiveConsent);
             content.Children.Add(exclusiveApproval);
         }
 
@@ -86,6 +101,10 @@ public sealed partial class MainWindow
         AddCopyReviewSection(content,
             entries > previewLimit ? L($"أول {previewLimit:N0} مسارًا في الوجهة من أصل {entries:N0}", $"First {previewLimit:N0} of {entries:N0} destination paths") : L($"المسارات في الوجهة · {entries:N0}", $"Destination paths · {entries:N0}"),
             CopyReviewPath(maps));
+        if (entries > previewLimit)
+            content.Children.Add(ReportDisclosure.Create(
+                L($"عرض كل المسارات ({entries:N0})", $"Show all paths ({entries:N0})"),
+                () => new CopyPlanPathsView(plan.Entries)));
         return (new ContentDialog
         {
             XamlRoot = RootGrid.XamlRoot,
@@ -93,7 +112,7 @@ public sealed partial class MainWindow
             Title = download ? L("مراجعة النسخ إلى الكمبيوتر", "Review copy to PC") : L("مراجعة النسخ إلى الهاتف", "Review copy to phone"),
             Content = CopyReviewScroll(content),
             PrimaryButtonText = L("ابدأ النسخ", "Start copy"),
-            SecondaryButtonText = review is null && batch.TotalFiles > 0 ? L("راجع الأسماء", "Review names") :
+            SecondaryButtonText = review is null && batch.TotalFiles > 0 ? L("راجع تعارض الأسماء", "Review name conflicts") :
                 review is { Conflicts.Count: > 0 } ? L("عدّل الأسماء", "Edit name choices") : string.Empty,
             CloseButtonText = L("إلغاء", "Cancel"),
             DefaultButton = ContentDialogButton.Close,
@@ -110,6 +129,7 @@ public sealed partial class MainWindow
     private static TextBlock CopyReviewPath(string value)
     {
         TextBlock text = CopyReviewText(value, FlowDirection.LeftToRight);
+        text.TextReadingOrder = TextReadingOrder.UseFlowDirection;
         text.IsTextSelectionEnabled = true;
         return text;
     }

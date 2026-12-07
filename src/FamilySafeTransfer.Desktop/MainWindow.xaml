@@ -278,6 +278,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" MinHeight="34" />
                     <RowDefinition Height="Auto" MinHeight="20" />
+                    <RowDefinition x:Name="FooterFileSlot" Height="0" />
                     <RowDefinition x:Name="OperationMeterRow" Height="0" />
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
@@ -297,7 +298,7 @@
                     <Button x:Name="ReportButton" Content="{x:Bind Label('التقرير', 'Report')}" Click="OnReportClicked" Visibility="Collapsed" />
                     <Button x:Name="CancelTransferButton" Content="{x:Bind Label('إلغاء', 'Cancel')}" Click="OnCancelTransferClicked" Visibility="Collapsed" />
                 </StackPanel>
-                <Grid Grid.Row="2" Grid.ColumnSpan="2">
+                <Grid Grid.Row="3" Grid.ColumnSpan="2">
                     <Grid x:Name="OperationMeter" Visibility="Collapsed" ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -307,30 +308,15 @@
                                    TextTrimming="CharacterEllipsis" />
                         <ProgressBar x:Name="OperationProgressBar" Grid.Column="1" Minimum="0" Maximum="100" Value="0"
                                      MinHeight="5" CornerRadius="3" VerticalAlignment="Center" HorizontalAlignment="Stretch"
-                                     Visibility="Collapsed" AutomationProperties.Name="{x:Bind Label('تقدّم المهمة كاملة', 'Overall job progress')}" />
+                                     Visibility="Collapsed" AutomationProperties.Name="{x:Bind Label('تقدّم المرحلة الحالية', 'Current stage progress')}" />
                     </Grid>
                 </Grid>
-                <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="2*" />
-                        <ColumnDefinition x:Name="FooterFileColumn" Width="0" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="OperationDetailText" VerticalAlignment="Center"
+                <TextBlock x:Name="OperationDetailText" Grid.Row="1" Grid.ColumnSpan="2" VerticalAlignment="Center"
                                Text="{x:Bind Label('تُكتشف الهواتف تلقائيًا. لا تُستبدل الملفات الموجودة.', 'USB phones are detected automatically. Existing files are not replaced.')}"
                                FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                    <Grid x:Name="FileProgressRow" Grid.Column="1" Visibility="Collapsed" ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="2*" />
-                            <ColumnDefinition x:Name="FileMetricsColumn" Width="3*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="FileProgressStateText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
-                                   TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="FileProgressNameText" Grid.Column="1" FontSize="12" FlowDirection="LeftToRight" TextReadingOrder="UseFlowDirection"
-                                   TextAlignment="Right" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <TextBlock x:Name="FileProgressText" Grid.Column="2" FontSize="12" VerticalAlignment="Center"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                    </Grid>
+                <Grid x:Name="FileProgressRow" Grid.Row="2" Grid.ColumnSpan="2" Visibility="Collapsed">
+                    <TextBlock x:Name="FileProgressNameText" FontSize="12" TextReadingOrder="UseFlowDirection"
+                               TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </Grid>
             </Grid>
         </Border>

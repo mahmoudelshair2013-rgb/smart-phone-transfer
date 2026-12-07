@@ -100,7 +100,12 @@ public static class AdbDirectoryListParser
 
     public static IReadOnlyList<AndroidDirectoryEntry> Parse(
         CanonicalAndroidPath root,
-        string output)
+        string output) => ParseCore(root, output, relative: false);
+
+    internal static IReadOnlyList<AndroidDirectoryEntry> ParseOwnedRelative(CanonicalAndroidPath root, string output) =>
+        ParseCore(root, output, relative: true);
+
+    private static IReadOnlyList<AndroidDirectoryEntry> ParseCore(CanonicalAndroidPath root, string output, bool relative)
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(output);
@@ -168,7 +173,7 @@ public static class AdbDirectoryListParser
                 continue;
             }
 
-            if (sawEnd
+            if (sawEnd || relative && (!record.StartsWith("./", StringComparison.Ordinal) || record.Length < 3)
                 || record.Length is 0 or > MaximumPathCharacters
                 || all.Count >= MaximumEntries)
             {
@@ -178,7 +183,9 @@ public static class AdbDirectoryListParser
             CanonicalAndroidPath path;
             try
             {
-                path = CanonicalAndroidPath.Parse(record);
+                string raw = relative ? prefix + record[2..] : record;
+                path = CanonicalAndroidPath.Parse(raw);
+                if (relative && path.Canonical != raw) throw new DomainException("FAST_SELECTED_DIRECTORY_NONCANONICAL");
             }
             catch (DomainException exception)
             {

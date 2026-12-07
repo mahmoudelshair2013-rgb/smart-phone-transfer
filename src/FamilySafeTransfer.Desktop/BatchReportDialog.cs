@@ -29,11 +29,25 @@ internal sealed class BatchReportDialog : ContentDialog
         if (NamedProbeStopPhrase(report) is { } stop)
         {
             body.Children.Add(RecoveryReviewDialog.Label(stop.Value));
+            if (report.PublicationPolicy == AndroidPublicationPolicy.AtomicNoReplace
+                && report.EvidenceCode == NamedDestinationProbeRefusalException.AtomicUnavailableCode)
+            {
+                body.Children.Add(RecoveryReviewDialog.Label(L(
+                    "هذه المهمة لا تُستأنف. في جلسة USB جديدة، ابدأ مهمة جديدة بوجهة أخرى، أو وافق صراحةً على الإنشاء الحصري لتلك المهمة فقط. لا استبدال، لكن الانقطاع قد يترك ملفًا ناقصًا بالاسم النهائي.",
+                    "This job cannot be resumed. In a new USB session, start a new job with another destination, or explicitly allow exclusive creation for that job only. It never replaces an existing file, but a disconnect can leave an incomplete file under the final name.")));
+            }
             body.Children.Add(RecoveryReviewDialog.Label(L(
                 "قد يبقى في الوجهة ملف مؤقت أنشأه الفحص. وجوده لا يعني أن النسخ بدأ.",
                 "The check may leave a temporary file in the destination. Its presence does not mean copying started.")));
         }
         body.Children.Add(BuildFileCounts(report.Counts));
+        if (report.Outcome == JobOutcome.Cancelled)
+        {
+            body.Children.Add(RecoveryReviewDialog.Label(CopyCanceledPhrase.Value));
+            body.Children.Add(RecoveryReviewDialog.Label(L(
+                "إذا بدأت نسخًا موثّقًا جديدًا لنفس الوجهة، يُفحص الموجود وتُتخطّى الملفات المطابقة. لا استئناف من آخر بايت.",
+                "A new verified copy to the same destination checks existing files and skips matches. It does not resume from the last byte.")));
+        }
         string? auditNote = report.Audit switch
         {
             null => L("لم يُثبَت تدقيق نهائي للدفعة. وجود ملفات متحققة لا يعني اكتمال المهمة.", "A final audit for this batch was not established. Verified files do not mean the entire job completed."),
@@ -100,6 +114,7 @@ internal sealed class BatchReportDialog : ContentDialog
         List<(string Label, int Value)> metrics =
         [
             (L("ملف في الخطة", "Files planned"), counts.Files),
+            (L("مجلد في الخطة", "Folders planned"), counts.Directories),
             (L("نُسخ وتحقّق منه", "Copied and verified"), counts.Copied),
             (L("مطابق ولم يُنسخ", "Matched; not copied"), counts.Existing),
         ];
@@ -145,6 +160,10 @@ internal sealed class BatchReportDialog : ContentDialog
 
     internal static string OutcomeTitle(JobOutcome outcome) => OutcomeTitlePhrase(outcome).Value;
 
+    internal static UiPhrase CopyCanceledPhrase => P(
+        "الأصول والنسخ المكتملة تبقى. قد تبقى نسخة مؤقتة أو ملف غير مكتمل؛ لا يُحسب متحققًا.",
+        "Originals and completed copies are kept. A staged or incomplete file may remain; it is not counted as verified.");
+
     internal static UiPhrase OutcomeTitlePhrase(JobOutcome outcome) => outcome switch
     {
         JobOutcome.Verified => P("اكتمل النسخ والتحقق والتدقيق", "Copy and final audit complete"),
@@ -164,8 +183,8 @@ internal sealed class BatchReportDialog : ContentDialog
         return report.EvidenceCode switch
         {
             NamedDestinationProbeRefusalException.AtomicUnavailableCode when report.PublicationPolicy == AndroidPublicationPolicy.AtomicNoReplace =>
-                P("النشر الآمن بالاسم النهائي غير متاح في هذه الوجهة. لم يبدأ النسخ.",
-                    "Safe publication under the final name is unavailable at this destination. Copying did not start."),
+                P("الوجهة لا تدعم إظهار الاسم النهائي بعد التحقق دون استبدال. لم يبدأ نسخ الملفات.",
+                    "This destination does not support making the final name visible after verification without replacing files. No files were copied."),
             NamedDestinationProbeRefusalException.UnconfirmedCode =>
                 P("لم يتأكد فحص مجلد الوجهة. لم يبدأ النسخ.",
                     "The destination folder check could not be confirmed. Copying did not start."),

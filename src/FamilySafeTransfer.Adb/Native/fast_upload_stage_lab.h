@@ -1,6 +1,5 @@
-/* Lab-only fixed stdin receiver. Never create, truncate, rename or unlink.
- * The final name is not in its vocabulary. The regular O_PATH handle stays
- * alive while /proc/self/fd opens that same object for writing. */
+/* Lab-only owned-stage observation, streaming and publication. The streaming
+ * command cannot name a final. Publication is a separate fixed command. */
 #define FST_LAB_O_PATH (1 << 21)
 #if defined(__arm__)
 #define FST_LAB_O_LARGEFILE (1 << 17)
@@ -255,5 +254,76 @@ done:
     if (fst_lab_close(held) != 0) status = 74;
     if (fst_lab_close(directory) != 0) status = 74;
     if (status == 0 && !fst_lab_receipt(name, &scope)) status = 74;
+    return status;
+}
+
+/* A length-only publication receipt is not content verification. This uses
+ * sibling names relative to a retained directory; Linux renameat2 does not
+ * condition the rename on a source inode. Before/after identity checks bound
+ * the observations, not a concurrent Android namespace or power loss.
+ * No replacing rename, exclusive-copy, retry or cleanup on failure. */
+static int publish_stage_lab(const char *stage, const char *final, char *const values[4])
+{
+    struct fst_lab_scope scope;
+    char parent[4096];
+    const char *name = fst_lab_split_stage(stage, parent);
+    if (!name || !valid_path(final)
+        || !fst_lab_decode_word(values[0], &scope.device)
+        || !fst_lab_decode_word(values[1], &scope.parent_inode)
+        || !fst_lab_decode_word(values[2], &scope.stage_inode)
+        || !fst_lab_decode_word(values[3], &scope.length)
+        || !scope.parent_inode || !scope.stage_inode || scope.parent_inode == scope.stage_inode
+        || scope.length > 0x7fffffffffffffffULL) return 65;
+    usize end = length(parent);
+    if (!prefix(final, parent) || final[end] != '/') return 65;
+    const char *leaf = final + end + 1;
+    if (!*leaf || prefix(leaf, ".fst-") || equal(leaf, name)) return 65;
+    for (usize i = 0; leaf[i]; ++i) if (leaf[i] == '/') return 65;
+
+    isize directory = open_directory(parent);
+    isize held = -1, resolved = -1, current_stage = -1, after_directory = -1, after_final = -1, leftover = -1;
+    int status = 66;
+    if (directory < 3 || !fst_lab_check(directory, &scope, 1, 0)) goto done;
+    held = open_at(directory, name, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC | FST_LAB_O_LARGEFILE);
+    if (held < 3 || !fst_lab_check(held, &scope, 0, scope.length)) goto done;
+    status = 74;
+    if (syscall6(NR_FSYNC, held, 0, 0, 0, 0, 0) != 0) goto done;
+    resolved = open_directory(parent);
+    if (resolved < 3 || !fst_lab_check(resolved, &scope, 1, 0)) goto done;
+    current_stage = open_at(resolved, name, FST_LAB_O_PATH | O_NOFOLLOW | O_CLOEXEC);
+    if (current_stage < 3 || !fst_lab_check(current_stage, &scope, 0, scope.length)) goto done;
+    isize outcome = syscall6(NR_RENAMEAT2, resolved, (isize)name, resolved, (isize)leaf, RENAME_NOREPLACE, 0);
+    if (outcome != 0)
+    {
+        status = outcome == -17 ? 17 : outcome == -38 || outcome == -22 || outcome == -95 || outcome == -18 ? 95 : 74;
+        goto done;
+    }
+    if (syscall6(NR_FSYNC, resolved, 0, 0, 0, 0, 0) != 0) goto done;
+    after_directory = open_directory(parent);
+    if (after_directory < 3 || !fst_lab_check(after_directory, &scope, 1, 0)) goto done;
+    after_final = open_at(after_directory, leaf, FST_LAB_O_PATH | O_NOFOLLOW | O_CLOEXEC);
+    if (after_final < 3 || !fst_lab_check(after_final, &scope, 0, scope.length)
+        || !fst_lab_check(held, &scope, 0, scope.length)) goto done;
+    leftover = open_at(after_directory, name, FST_LAB_O_PATH | O_NOFOLLOW | O_CLOEXEC);
+    if (leftover != -2) goto done;
+    status = 0;
+done:
+    if (fst_lab_close(leftover) != 0) status = 74;
+    if (fst_lab_close(after_final) != 0) status = 74;
+    if (fst_lab_close(after_directory) != 0) status = 74;
+    if (fst_lab_close(current_stage) != 0) status = 74;
+    if (fst_lab_close(resolved) != 0) status = 74;
+    if (fst_lab_close(held) != 0) status = 74;
+    if (fst_lab_close(directory) != 0) status = 74;
+    if (status == 0)
+    {
+        unsigned char response[7 + FST_LAB_STAGE_NAME_BYTES + 32 + 256];
+        usize leaf_bytes = length(leaf) + 1;
+        memcpy(response, "FSTAP1", 7);
+        memcpy(response + 7, name, FST_LAB_STAGE_NAME_BYTES);
+        fst_lab_encode_scope(response + 7 + FST_LAB_STAGE_NAME_BYTES, &scope);
+        memcpy(response + 7 + FST_LAB_STAGE_NAME_BYTES + 32, leaf, leaf_bytes);
+        if (!fst_lab_write_all(1, response, 7 + FST_LAB_STAGE_NAME_BYTES + 32 + leaf_bytes)) status = 74;
+    }
     return status;
 }

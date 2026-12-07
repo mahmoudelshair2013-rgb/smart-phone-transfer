@@ -21,7 +21,13 @@ internal static partial class WindowsNativePublication
     internal static FileStream OpenReadback(string canonicalPath, long lengthHint) =>
         OpenStream(canonicalPath, Read, FileShare.ReadWrite | FileShare.Delete, FileAccess.Read, lengthHint);
 
-    internal static unsafe FileStream CreateStageInParent(SafeFileHandle parent, string leaf, long lengthHint)
+    internal static FileStream CreateStageInParent(SafeFileHandle parent, string leaf, long lengthHint) =>
+        CreateStageInParentCore(parent, leaf, lengthHint, Read | Write | Delete);
+
+    internal static FileStream CreateReceiveOnlyStageInParent(SafeFileHandle parent, string leaf, long lengthHint) =>
+        CreateStageInParentCore(parent, leaf, lengthHint, Read | Write);
+
+    private static unsafe FileStream CreateStageInParentCore(SafeFileHandle parent, string leaf, long lengthHint, uint access)
     {
         RequireLeaf(leaf);
         const uint createNew = 2, nonDirectory = 0x40, noFollow = 0x00200000;
@@ -39,7 +45,7 @@ internal static partial class WindowsNativePublication
                     Length = (uint)sizeof(ObjectAttributes), RootDirectory = parent.DangerousGetHandle(),
                     ObjectName = (nint)(&name), Attributes = caseInsensitive,
                 };
-                int status = CreateFileRelative(out SafeFileHandle handle, Read | Write | Delete, &attributes, out IoStatusBlock io,
+                int status = CreateFileRelative(out SafeFileHandle handle, access, &attributes, out IoStatusBlock io,
                     0, ordinaryAttribute, (uint)FileShare.Read, createNew, nonDirectory | noFollow | writeThrough | sequential, 0, 0);
                 if (status != 0 || handle.IsInvalid || io.Information != 2)
                 {

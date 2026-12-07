@@ -2,7 +2,6 @@
 using FamilySafeTransfer.Application;
 using FamilySafeTransfer.Domain;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace FamilySafeTransfer.Desktop;
@@ -106,34 +105,11 @@ public sealed partial class MainWindow
         body.Children.Add(CopyReviewText(_fastMainLive
             ? L("ثلاثة ملفات اختبار مثبّتة فقط.", "Only three pinned test files.")
             : L("ثلاثة ملفات تجريبية · بلا هاتف.", "Three test files · no phone connection.")));
-        RadioButton full = MakeChoice(
-            L("نسخ موثّق · SHA-256", "Verified copy · SHA-256"),
-            L("يقارن المحتوى ويتخطّى المطابق.", "Checks content and skips matches."));
-        full.IsChecked = true;
-        RadioButton quick = MakeChoice(
-            L("نسخ سريع · فحص الطول فقط", "Fast copy · Length check only"),
-            L("يفحص الطول، دون مقارنة المحتوى.", "Checks length without comparing content."));
-        quick.IsEnabled = offer.CanSelectLengthOnly;
-        body.Children.Add(full);
-        body.Children.Add(quick);
+        var (full, quick) = AppendCopyModeOptions(body, offer);
         body.Children.Add(CopyReviewText(L("الأصول تبقى · لا استبدال.", "Keeps originals · no replacement.")));
         ContentDialog dialog = FastMainDialog(L("اختَر طريقة النسخ", "Choose a copy mode"), L("متابعة", "Continue"), body);
         dialog.DefaultButton = ContentDialogButton.Primary;
         return (dialog, full, quick);
-
-        static RadioButton MakeChoice(string title, string details)
-        {
-            StackPanel content = new() { Spacing = 1 };
-            content.Children.Add(BatchReportDialog.Heading(title, 14));
-            TextBlock description = CopyReviewText(details);
-            description.FontSize = 12;
-            content.Children.Add(description);
-            RadioButton choice = new() { Content = content, GroupName = "FastMainMode", HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch };
-            AutomationProperties.SetName(choice, title);
-            AutomationProperties.SetHelpText(choice, details);
-            return choice;
-        }
     }
 
     private static UiPhrase FastPreviewOutcome(FastDownloadLabOutcome outcome) => outcome switch

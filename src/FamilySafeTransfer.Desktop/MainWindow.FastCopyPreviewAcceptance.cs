@@ -23,7 +23,15 @@ public sealed partial class MainWindow
         await browsePhone.NavigateAsync(phoneRoot);
         captures.Add(await CaptureSyntheticDialogAsync(browsePhone, Path.Combine(root, "ar-browse-preview-phone.png")));
         var (arabic, full, quick) = CreateFastMainModeDialog(offer);
-        CheckFastMain(full.IsChecked == true && quick.IsEnabled && !UploadButton.IsEnabled, "PREVIEW_DEFAULT_OR_REVERSE");
+        CheckFastMain(full.IsChecked == true && quick.IsEnabled && !UploadButton.IsEnabled
+            && ConfirmCopyMode(offer, full.IsChecked == true, quick.IsChecked == true) == VerificationPolicy.StrictSha256,
+            "PREVIEW_DEFAULT_OR_REVERSE");
+        var (_, deniedFull, deniedQuick) = CreateFastMainModeDialog(CopyModeOffer.Ordinary(TransferDirection.AndroidToWindows));
+        CheckFastMain(deniedFull.IsChecked == true && !deniedQuick.IsEnabled && deniedQuick.IsChecked == false,
+            "PREVIEW_UNAVAILABLE_ROUTE");
+        CheckRejected(offer, false, false, "COPY_OFFER_EXACTLY_ONE_MODE_REQUIRED");
+        CheckRejected(offer, true, true, "COPY_OFFER_EXACTLY_ONE_MODE_REQUIRED");
+        CheckRejected(CopyModeOffer.Ordinary(TransferDirection.AndroidToWindows), false, true, "COPY_OFFER_MODE_NOT_AVAILABLE");
         captures.Add(await CaptureSyntheticDialogAsync(arabic, Path.Combine(root, "ar-route-choice.png"), visibleWithoutScrolling: [full, quick]));
 
         CheckFastMain(TryToggleInterfaceLanguage(), "PREVIEW_LANGUAGE_TO_EN");
@@ -31,9 +39,18 @@ public sealed partial class MainWindow
         var (english, fullEn, quickEn) = CreateFastMainModeDialog(offer);
         CheckFastMain(Equals(english.Title, "Choose a copy mode") && fullEn.IsChecked == true, "PREVIEW_EN_ROUTE");
         quickEn.IsChecked = true;
-        CheckFastMain(fullEn.IsChecked != true && quickEn.IsChecked == true, "PREVIEW_ROUTE_EXCLUSIVE");
+        CheckFastMain(fullEn.IsChecked != true && quickEn.IsChecked == true && full.IsChecked == true
+            && ConfirmCopyMode(offer, fullEn.IsChecked == true, quickEn.IsChecked == true) == VerificationPolicy.ExplicitSizeOnlyUnverified,
+            "PREVIEW_ROUTE_EXCLUSIVE");
         captures.Add(await CaptureSyntheticDialogAsync(english, Path.Combine(root, "en-route-choice.png"), visibleWithoutScrolling: [fullEn, quickEn]));
         CheckFastMain(TryToggleInterfaceLanguage() && !IsEnglish, "PREVIEW_LANGUAGE_TO_AR");
+
+        static void CheckRejected(CopyModeOffer offer, bool full, bool quick, string errorCode)
+        {
+            try { _ = ConfirmCopyMode(offer, full, quick); }
+            catch (DomainException error) when (error.Message == errorCode) { return; }
+            throw new IOException("FAST_MAIN_PREVIEW_UNAPPROVED_MODE");
+        }
     }
 
     private async Task CaptureFastConflictReviewAsync(string root, List<object> captures, CancellationToken token)

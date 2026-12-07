@@ -36,3 +36,4 @@ adbkey.pub
 
 # This exact reviewed notice is text, not a SQLite database.
 !/build/notice-texts/Microsoft.Data.Sqlite-License.txt
+portable-selected-readers/

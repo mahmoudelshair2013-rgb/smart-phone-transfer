@@ -1,5 +1,4 @@
 #if FST_G4_JOURNAL_LAB
-using System.Globalization;
 using FamilySafeTransfer.Application;
 using FamilySafeTransfer.Domain;
 
@@ -8,7 +7,7 @@ namespace FamilySafeTransfer.Adb;
 /// <summary>Read-only synthetic source in a non-distributable build. Bound to one serial, transport, root and job.</summary>
 internal sealed class G4FastDownloadSourceLab : IFastDownloadExecutionSource
 {
-    internal const int MaximumFrameCharacters = 256;
+    internal const int MaximumFrameCharacters = AdbFastSourceStamp.MaximumFrameCharacters;
     internal const string FixedScript = "p=$(printf '%s' \"$1\" | toybox base64 -d 2>/dev/null) || exit 101; [ -f \"$p\" ] && [ ! -L \"$p\" ] || exit 102; exec 3<\"$p\" || exit 103; [ -f /proc/self/fd/0 ] <&3 || exit 104; b=$(toybox stat -L -c '%d:%i:%s:%f:%Y:%Z' /proc/self/fd/0 <&3) || exit 105; a=$(toybox stat -c '%d:%i:%s:%f:%Y:%Z' \"$p\") || exit 106; [ \"$b\" = \"$a\" ] && [ ! -L \"$p\" ] || exit 107; printf 'FSTFAST1\\0%s\\0' \"$b\"";
 
     private readonly Func<CancellationToken, ValueTask<AdbDiscoveryResult>> _discover;
@@ -176,26 +175,7 @@ internal sealed class G4FastDownloadSourceLab : IFastDownloadExecutionSource
         return result;
     }
 
-    internal static AndroidFileStamp Parse(string output)
-    {
-        if (output.Length > MaximumFrameCharacters) throw new InvalidDataException("FAST_SOURCE_STAMP_FRAME_INVALID");
-        string[] fields = output.Split('\0');
-        if (fields.Length != 3 || fields[0] != "FSTFAST1" || fields[2].Length != 0)
-            throw new InvalidDataException("FAST_SOURCE_STAMP_FRAME_INVALID");
-        string[] stat = fields[1].Split(':');
-        if (stat.Length != 6 || !Unsigned(stat[0], out ulong device) || device == 0 || !Unsigned(stat[1], out ulong inode) || inode == 0
-            || !Signed(stat[2], out long length) || length < 0
-            || stat[3].Length is 0 or > 8 || !uint.TryParse(stat[3], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint mode)
-            || (mode & 0xf000) != 0x8000 || !Signed(stat[4], out long modified) || !Signed(stat[5], out long changed))
-            throw new InvalidDataException("FAST_SOURCE_STAMP_STAT_INVALID");
-        return new(device, inode, length, modified, changed);
-    }
-
-    private static bool Unsigned(string value, out ulong number) => ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out number)
-        && number.ToString(CultureInfo.InvariantCulture) == value;
-
-    private static bool Signed(string value, out long number) => long.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out number)
-        && number.ToString(CultureInfo.InvariantCulture) == value;
+    internal static AndroidFileStamp Parse(string output) => AdbFastSourceStamp.Parse(output);
 
     public ValueTask<FileEvidence> ReadEvidenceAsync(JobId jobId, DeviceIdentity device, CanonicalAndroidPath path, CancellationToken token) =>
         throw new NotSupportedException("FAST_PLANNING_HAS_NO_CONTENT_READ");

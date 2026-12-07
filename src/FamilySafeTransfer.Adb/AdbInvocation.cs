@@ -26,6 +26,8 @@ public enum AdbCommandKind
     G4ReadPlanningBatch = 16,
     G4ReadFastSourceStamp = 17,
 #endif
+    ReadOwnedFastSourceStamp = 18,
+    ListOwnedFastPlanDirectory = 19,
 }
 
 public sealed class AdbInvocation
@@ -112,6 +114,19 @@ public sealed class AdbInvocation
         return new(AdbCommandKind.ReadDescriptorEvidence, ["-t", device.TransportId, "exec-out", "sh", "-c",
             AdbFixedScripts.DescriptorFileEvidence, "smartphone-descriptor-evidence", Convert.ToBase64String(Encoding.UTF8.GetBytes(path.Canonical))]);
     }
+
+    internal static AdbInvocation ReadOwnedFastSourceStamp(AndroidDownloadPayloadRequest approved)
+    {
+        ArgumentNullException.ThrowIfNull(approved);
+        if (approved.JobId.Value == Guid.Empty) throw new DomainException("FAST_OWNER_STAMP_JOB_REQUIRED");
+        AdbReadOnlySyncPayload.ValidatePath(approved.Root, approved.File, approved.ExpectedLength);
+        return new(AdbCommandKind.ReadOwnedFastSourceStamp, ["-t", approved.Device.TransportId, "exec-out", "sh", "-c",
+            AdbFastSourceStamp.OwnedFixedScript, AdbFastSourceStamp.OwnedScriptArgument, Convert.ToBase64String(Encoding.UTF8.GetBytes(approved.File.Canonical))]);
+    }
+
+    internal static AdbInvocation ListOwnedFastPlanDirectory(DeviceIdentity device, CanonicalAndroidPath directory) =>
+        new(AdbCommandKind.ListOwnedFastPlanDirectory, ["-t", device.TransportId, "exec-out", "sh", "-c",
+            AdbSelectedPlanReader.DirectoryScript, AdbSelectedPlanReader.DirectoryCommand, Convert.ToBase64String(Encoding.UTF8.GetBytes(directory.Canonical))]);
 
 #if FST_G4_JOURNAL_LAB
     internal static AdbInvocation ReadG4FastSourceStamp(DeviceIdentity device, CanonicalAndroidPath root, CanonicalAndroidPath file)

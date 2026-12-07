@@ -12,7 +12,7 @@ public sealed record SelectedUsbSession(DeviceIdentity Device, AdbAndroidTranspo
 /// is always closed before a bound server opens, because USB interfaces are exclusive.
 /// Callers hold an operation lease while using CurrentSession.
 /// </summary>
-public sealed class UsbDeviceSessionManager : IAsyncDisposable
+public sealed partial class UsbDeviceSessionManager : IAsyncDisposable
 {
     private readonly string _bundleDirectory;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -139,7 +139,7 @@ public sealed class UsbDeviceSessionManager : IAsyncDisposable
             ownsSwitch = TryBeginSwitch();
             if (!ownsSwitch)
             {
-                Interlocked.Exchange(ref _topologyDirty, 1);
+                MarkDeviceTopologyDirty();
                 return;
             }
 
@@ -210,7 +210,7 @@ public sealed class UsbDeviceSessionManager : IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             ThrowIfIsolationBlocked();
-            if (_switching || CurrentSession is null)
+            if (_switching || CurrentSession is null || _fastOperation is not null)
             {
                 throw new InvalidOperationException("USB_SESSION_NOT_READY");
             }
@@ -507,19 +507,16 @@ public sealed class UsbDeviceSessionManager : IAsyncDisposable
         }
     }
 
-    private void OnUsbAdded(DeviceWatcher sender, DeviceInformation args) =>
-        Interlocked.Exchange(ref _topologyDirty, 1);
+    private void OnUsbAdded(DeviceWatcher sender, DeviceInformation args) => MarkDeviceTopologyDirty();
 
-    private void OnUsbRemoved(DeviceWatcher sender, DeviceInformationUpdate args) =>
-        Interlocked.Exchange(ref _topologyDirty, 1);
+    private void OnUsbRemoved(DeviceWatcher sender, DeviceInformationUpdate args) => MarkDeviceTopologyDirty();
 
-    private void OnUsbUpdated(DeviceWatcher sender, DeviceInformationUpdate args) =>
-        Interlocked.Exchange(ref _topologyDirty, 1);
+    private void OnUsbUpdated(DeviceWatcher sender, DeviceInformationUpdate args) => MarkDeviceTopologyDirty();
 
     private void OnUsbWatcherStopped(DeviceWatcher sender, object args)
     {
         Interlocked.Exchange(ref _watcherUnavailable, 1);
-        Interlocked.Exchange(ref _topologyDirty, 1);
+        MarkDeviceTopologyDirty();
     }
 
     private void PublishDevices(IReadOnlyList<AdbDeviceDescriptor> devices)
@@ -536,6 +533,7 @@ public sealed class UsbDeviceSessionManager : IAsyncDisposable
 
     private void DisposeBoundSession()
     {
+        Volatile.Read(ref _fastOperation)?.Revoke();
         bool hadSession = Interlocked.Exchange(ref _currentSession, null) is not null;
         _boundDiscovery = null;
         _boundServer?.Dispose();

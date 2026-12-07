@@ -4,7 +4,12 @@
     <ProjectReference Include="..\FamilySafeTransfer.Domain\FamilySafeTransfer.Domain.csproj" />
     <ProjectReference Include="..\FamilySafeTransfer.Application\FamilySafeTransfer.Application.csproj" />
     <EmbeddedResource Include="Native\*.bin" />
+    <EmbeddedResource Include="Native\install_selected_reader.sh" />
+    <EmbeddedResource Include="$(FstSelectedReaderAssetRoot)\selected-candidate-arm64.elf" LogicalName="FamilySafeTransfer.Adb.SelectedReader.arm64-v8a" Condition="'$(FstSelectedReaderAssetRoot)' != ''" />
+    <EmbeddedResource Include="$(FstSelectedReaderAssetRoot)\selected-candidate-arm.elf" LogicalName="FamilySafeTransfer.Adb.SelectedReader.armeabi-v7a" Condition="'$(FstSelectedReaderAssetRoot)' != ''" />
+    <EmbeddedResource Include="$(FstSelectedReaderAssetRoot)\selected-candidate-x64.elf" LogicalName="FamilySafeTransfer.Adb.SelectedReader.x86_64" Condition="'$(FstSelectedReaderAssetRoot)' != ''" />
     <EmbeddedResource Include="Native\install_receiver_lab.sh" Condition="'$(FstG4JournalLab)' == 'true'" />
+    <EmbeddedResource Include="Native\install_source_reader_lab.sh" Condition="'$(FstG4JournalLab)' == 'true'" />
   </ItemGroup>
 
   <PropertyGroup>

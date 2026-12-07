@@ -20,6 +20,9 @@ public sealed class CopyModeOffer
 
     public static CopyModeOffer Ordinary(TransferDirection direction) => new(direction, allowFast: false);
 
+    /// <summary>Wording after the owner checks the actual Selected Reader capability. Not a copy grant.</summary>
+    public static CopyModeOffer ForSelectedRead(TransferDirection direction, bool admitted) => new(direction, admitted);
+
 #if FST_G4_JOURNAL_LAB
     public static CopyModeOffer ScopedLab(TransferDirection direction, bool admittedDestination) => new(direction, admittedDestination);
 #endif

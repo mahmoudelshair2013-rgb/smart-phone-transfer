@@ -62,10 +62,8 @@ public sealed class AdbPrivateServer : IDisposable
 
     internal CancellationToken IsolationBlockedToken => _isolation.BlockedToken;
 
-#if FST_G4_JOURNAL_LAB
     internal bool MatchesBoundUsbSerial(string serial) => _boundUsbSerial is not null
         && string.Equals(_boundUsbSerial, serial, StringComparison.Ordinal);
-#endif
 
     public static ValueTask<AdbPrivateServer> StartAsync(
         TrustedAdbBundle bundle,
